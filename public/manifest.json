@@ -1,0 +1,9 @@
+{
+  "name": "GRACE PORTAL- EVRMS",
+  "short_name": "GRACE PORTAL- EVRMS",
+  "description": "GRACE PORTAL- EVRMS — Extension Volunteer Registration and Management System (University of Camarines Norte)",
+  "start_url": "/login.php",
+  "display": "standalone",
+  "background_color": "#F6F7FB",
+  "theme_color": "#4A0714"
+}
