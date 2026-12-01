@@ -17,12 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'save_smtp') {
         $email = strtolower(trim((string)($_POST['smtp_email'] ?? '')));
         $pass = preg_replace('/\s+/', '', (string)($_POST['smtp_app_password'] ?? ''));
-        $name = trim((string)($_POST['smtp_from_name'] ?? 'UCN Extension Office — EVRMS'));
+        $name = trim((string)($_POST['smtp_from_name'] ?? 'GRACE PORTAL — UCN Extension Office'));
         set_setting('smtp_email', $email, $uid);
         if ($pass !== '') {
             set_setting('smtp_app_password', $pass, $uid);
         }
-        set_setting('smtp_from_name', $name ?: 'UCN Extension Office — EVRMS', $uid);
+        set_setting('smtp_from_name', $name ?: 'GRACE PORTAL — UCN Extension Office', $uid);
         audit($uid, 'update_smtp', 'system_setting', null);
         flash('success', 'Gmail SMTP settings saved! Every activity notification will now automatically be sent to volunteers\' Gmail accounts.');
         redirect('/admin/notifications.php');
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $testTo = trim((string)($_POST['test_to'] ?? ''));
         [$ok, $errMsg] = send_gmail_notification(
             $testTo,
-            'Test Notification from EVRMS UCN Extension Portal',
+            'Test Notification from GRACE PORTAL (UCN Extension)',
             "Hello!\n\nYour Gmail SMTP integration is working properly. Every time the Extension Coordinator or Extension Office Personnel creates an activity, assigns a role, updates a status, or issues a certificate, volunteers will receive an automatic email notification in their Gmail inbox.",
             '/volunteer/dashboard.php'
         );
@@ -140,7 +140,7 @@ page_header('Notifications & Gmail Integration', 'admin');
       <div class="hint">Spaces are stripped automatically. Use a Google App Password, not your regular login password.</div>
 
       <label for="smtp_from_name">Sender Display Name</label>
-      <input type="text" id="smtp_from_name" name="smtp_from_name" value="<?= e($cfg['smtp_from_name'] ?? 'UCN Extension Office — EVRMS') ?>">
+      <input type="text" id="smtp_from_name" name="smtp_from_name" value="<?= e($cfg['smtp_from_name'] ?? 'GRACE PORTAL — UCN Extension Office') ?>">
 
       <p style="margin-top:1rem">
         <button class="btn" type="submit"><i class="fas fa-floppy-disk"></i> Save Gmail SMTP Settings</button>

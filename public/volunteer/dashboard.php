@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/../../includes/bootstrap.php';
 require __DIR__ . '/../../includes/activity_lib.php';
-require __DIR__ . '/../../includes/activity_cards.php';
+require __DIR__ . '/../../includes/calendar_widget.php';
 $u = require_volunteer();
 $v = q('SELECT v.*,c.college_code,c.college_name,p.program_name FROM volunteer v JOIN college c ON c.college_id=v.college_id LEFT JOIN program p ON p.program_id=v.program_id WHERE v.user_id=?', [$u['user_id']])->fetch();
 if (!$v) { exit('No volunteer record is linked to this account.'); }
@@ -9,333 +9,181 @@ $vid = (int)$v['volunteer_id'];
 
 if (isset($_GET['read'])) { q('UPDATE notification SET is_read=1 WHERE user_id=?', [$u['user_id']]); redirect('/volunteer/dashboard.php'); }
 
-$notes = q('SELECT * FROM notification WHERE user_id=? ORDER BY created_at DESC LIMIT 6', [$u['user_id']])->fetchAll();
-$mySkills = q('SELECT s.skill_name,vs.proficiency,vs.verification_status FROM volunteer_skill vs JOIN skill s ON s.skill_id=vs.skill_id WHERE vs.volunteer_id=? ORDER BY s.skill_name', [$vid])->fetchAll();
-$trainings = q('SELECT vt.*,t.title,t.provider FROM volunteer_training vt JOIN training t ON t.training_id=vt.training_id WHERE vt.volunteer_id=? ORDER BY vt.training_year DESC', [$vid])->fetchAll();
-$assigns = q('SELECT a.*,x.title,x.venue,x.description,x.team_lead_name,x.cover_file_id,x.cert_file_id,(SELECT MIN(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) d FROM volunteer_assignment a JOIN extension_activity x ON x.activity_id=a.activity_id WHERE a.volunteer_id=? AND a.status<>"cancelled" ORDER BY a.assigned_at DESC', [$vid])->fetchAll();
-$certs = q('SELECT a.assignment_id,a.assigned_role,a.assigned_at,x.activity_id,x.activity_code,x.title,x.team_lead_name,x.cert_file_id,(SELECT MAX(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) issued_date
-            FROM volunteer_assignment a JOIN extension_activity x ON x.activity_id=a.activity_id
-            WHERE a.volunteer_id=? AND a.status="completed" AND x.cert_file_id IS NOT NULL ORDER BY issued_date DESC', [$vid])->fetchAll();
+// Joined / assigned / completed activities with Date & Time
+$assigns = q("SELECT a.*, x.title, x.venue, x.status AS act_status, x.cert_file_id,
+                     (SELECT MIN(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) d,
+                     (SELECT start_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date ASC, session_id ASC LIMIT 1) st,
+                     (SELECT end_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date ASC, session_id ASC LIMIT 1) et
+              FROM volunteer_assignment a
+              JOIN extension_activity x ON x.activity_id=a.activity_id
+              WHERE a.volunteer_id=? AND a.status<>'cancelled'
+              ORDER BY d DESC, a.assigned_at DESC", [$vid])->fetchAll();
 
-// Posted extension activities so the volunteer immediately sees what the extensionist posted
-$postedActs = q("SELECT x.*,(SELECT MIN(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) d,
-    (SELECT start_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date LIMIT 1) st,
-    (SELECT end_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date LIMIT 1) et,
-    (SELECT COUNT(*) FROM volunteer_assignment a WHERE a.activity_id=x.activity_id AND a.status IN ('accepted','assigned','completed')) filled,
-    (SELECT GROUP_CONCAT(sk.skill_name SEPARATOR ', ') FROM activity_requirement r JOIN skill sk ON sk.skill_id=r.skill_id WHERE r.activity_id=x.activity_id) req
-    FROM extension_activity x WHERE x.status IN ('open','ongoing','completed')
-    ORDER BY d ASC, x.activity_id DESC LIMIT 6")->fetchAll();
-$myMap = q('SELECT activity_id,status,assigned_role FROM volunteer_assignment WHERE volunteer_id=?', [$vid])->fetchAll(PDO::FETCH_UNIQUE);
+// Calendar sessions for activities this volunteer is joining / completed
+$calRows = q("SELECT x.activity_id, x.title, x.venue, x.cert_file_id, a.status, a.assigned_role,
+                     s.session_date, s.start_time, s.end_time
+              FROM volunteer_assignment a
+              JOIN extension_activity x ON x.activity_id=a.activity_id
+              JOIN activity_session s ON s.activity_id=x.activity_id
+              WHERE a.volunteer_id=? AND a.status IN ('pending','accepted','assigned','completed')
+              ORDER BY s.session_date ASC, s.start_time ASC", [$vid])->fetchAll();
 
-$stats = [
-    'assigned' => count($assigns),
-    'completed' => (int)q('SELECT COUNT(*) FROM volunteer_assignment WHERE volunteer_id=? AND status="completed"', [$vid])->fetchColumn(),
-    'skills' => count($mySkills),
-    'certs' => count($certs),
-    'open_acts' => (int)q("SELECT COUNT(*) FROM extension_activity WHERE status='open'")->fetchColumn(),
-];
-$initials = strtoupper(substr($v['first_name'], 0, 1) . substr($v['last_name'], 0, 1));
+$calEvents = [];
+foreach ($calRows as $r) {
+    $timeRange = $r['start_time'] ? fmt_time($r['start_time']) . ($r['end_time'] ? ' – ' . fmt_time($r['end_time']) : '') : 'Time TBA';
+    $calEvents[] = [
+        'date' => $r['session_date'],
+        'date_nice' => fmt_date($r['session_date']),
+        'time' => $timeRange,
+        'short_time' => $r['start_time'] ? date('g:iA', strtotime($r['start_time'])) : '',
+        'title' => $r['title'],
+        'venue' => $r['venue'] ?: 'Venue TBA',
+        'status' => $r['status'],
+        'status_label' => status_label($r['status']),
+        'meta' => 'Role: ' . ($r['assigned_role'] ?: 'Volunteer'),
+        'url' => '/activity.php?id=' . (int)$r['activity_id'],
+        'action_label' => 'Details',
+        'cert_url' => ($r['status'] === 'completed' && !empty($r['cert_file_id'])) ? '/certificate.php?activity_id=' . (int)$r['activity_id'] : null,
+    ];
+}
+
+// Clean summary KPIs
+$activeJoined = count(array_filter($assigns, fn($a) => in_array($a['status'], ['pending', 'accepted', 'assigned'], true)));
+$completedCnt = count(array_filter($assigns, fn($a) => $a['status'] === 'completed'));
+$certsReady   = count(array_filter($assigns, fn($a) => $a['status'] === 'completed' && !empty($a['cert_file_id'])));
+$attendedCnt  = (int)q("SELECT COUNT(*) FROM attendance att JOIN volunteer_assignment va ON va.assignment_id=att.assignment_id WHERE va.volunteer_id=? AND att.status IN ('present','late')", [$vid])->fetchColumn();
+$trainingCnt  = (int)q("SELECT COUNT(*) FROM volunteer_training WHERE volunteer_id=? AND verification_status<>'rejected'", [$vid])->fetchColumn();
+$vSkillCnt    = (int)q("SELECT COUNT(*) FROM volunteer_skill WHERE volunteer_id=? AND verification_status IN ('supported','verified')", [$vid])->fetchColumn();
+$allSkillCnt  = (int)q("SELECT COUNT(*) FROM volunteer_skill WHERE volunteer_id=?", [$vid])->fetchColumn();
+$joinedValid  = count(array_filter($assigns, fn($a) => in_array($a['status'], ['accepted', 'assigned', 'completed'], true)));
+$servicePts   = ($completedCnt * 30) + ($attendedCnt * 15) + ($joinedValid * 10) + ($trainingCnt * 10) + ($vSkillCnt * 5) + ($allSkillCnt * 2);
 
 page_header('Volunteer Dashboard', 'volunteer');
 ?>
 <style>
-  .profile-banner {
+  .vol-head-card {
     background: #fff;
     border: 1px solid var(--line);
     border-radius: 14px;
-    overflow: hidden;
-    margin-bottom: 1.25rem;
-  }
-  .profile-cover {
-    background: linear-gradient(135deg, var(--maroon-950) 0%, var(--maroon-800) 100%);
-    height: 92px;
-    padding: .85rem 1.4rem;
+    padding: 1.15rem 1.4rem;
+    margin-bottom: 1.2rem;
     display: flex;
-    justify-content: flex-end;
-    align-items: flex-start;
-  }
-  .profile-body {
-    padding: 0 1.6rem 1.35rem;
-    display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 1.25rem;
     flex-wrap: wrap;
-    margin-top: -38px;
+    gap: 1rem;
   }
-  .profile-left { display: flex; align-items: flex-end; gap: 1.1rem; flex-wrap: wrap; }
-  .profile-avatar {
-    width: 84px;
-    height: 84px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, var(--maroon-700), var(--maroon-950));
-    border: 4px solid #fff;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+  .vol-head-avatar {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--maroon-800), var(--maroon-950));
     color: var(--gold-400);
-    font-family: var(--serif);
-    font-size: 2rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    font-family: var(--serif); font-size: 1.35rem; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; border: 2px solid #E5A93C; flex-shrink: 0;
   }
-  .profile-name {
-    font-family: var(--serif);
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: #111827;
-    margin: .2rem 0 .15rem;
-  }
-  .service-box {
-    background: #F9FAFB;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: .75rem 1.15rem;
-    display: flex;
-    align-items: center;
-    gap: .85rem;
-  }
-  .vol-grid {
+  .vol-dash-layout {
     display: grid;
-    grid-template-columns: 1.45fr 1fr;
+    grid-template-columns: 1.55fr 1fr;
     gap: 1.15rem;
     align-items: start;
   }
-  .skill-item {
+  .my-act-row {
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: .75rem .95rem;
-    margin-bottom: .6rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    padding: .8rem .95rem;
+    margin-bottom: .65rem;
     background: #FAFBFD;
   }
-  .cert-card {
-    background: #fff;
-    border: 1px solid var(--line);
-    border-top: 4px solid var(--maroon-800);
-    border-radius: 12px;
-    padding: 1.15rem;
-  }
-  @media (max-width: 900px) { .vol-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 940px) { .vol-dash-layout { grid-template-columns: 1fr; } }
 </style>
 
-<!-- Institutional Student/Personnel Sub-banner -->
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.85rem;font-size:.76rem;color:var(--muted)">
-  <div><i class="fas fa-shield-halved" style="color:var(--maroon-800)"></i> <strong>INSTITUTIONAL VOLUNTEER PORTAL</strong> &bull; A.Y. 2026–2027 CCMS Community Outreach Registry</div>
-  <div><span class="chip chip-accepted">● Extension Ledger: Synchronized</span></div>
-</div>
-
-<!-- Profile Hero Banner -->
-<div class="profile-banner">
-  <div class="profile-cover" style="<?= e(vol_cover_style($v)) ?>;height:120px">
-    <a href="/volunteer/profile.php" class="chip" style="background:rgba(0,0,0,0.48);color:#fff;border:1px solid rgba(255,255,255,0.3);text-transform:none"><i class="fas fa-camera"></i> Change Profile / Cover Photo</a>
-  </div>
-  <div class="profile-body">
-    <div class="profile-left">
-      <a href="/volunteer/profile.php" title="Edit Profile Picture"><?= vol_avatar_html($v, 'profile-avatar') ?></a>
-      <div>
-        <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">
-          <span class="chip" style="background:var(--maroon-800);color:#fff"><?= $v['volunteer_type'] === 'student' ? 'CCMS STUDENT VOLUNTEER' : 'NON-TEACHING PERSONNEL' ?></span>
-          <span class="chip chip-accepted">● ACCEPTED &amp; IN GOOD STANDING</span>
-        </div>
-        <div class="profile-name"><?= e(full_name($v)) ?></div>
-        <div class="hint">
-          <?php if ($v['volunteer_type'] === 'student'): ?>
-            <?= e($v['program_name'] ?: 'CCMS Program') ?> (Year <?= (int)$v['year_level'] ?>) &bull; <?= e($v['college_name']) ?>
-          <?php else: ?>
-            <?= e($v['designation'] ?: 'Personnel') ?> <?= $v['office_unit'] ? '&bull; ' . e($v['office_unit']) : '' ?> &bull; <?= e($v['college_name']) ?>
-          <?php endif; ?>
-        </div>
-        <div style="font-size:.75rem;color:var(--muted);margin-top:.2rem">
-          Volunteer ID: <strong><?= e($v['volunteer_code']) ?></strong>
-          <?php if ($v['student_number']): ?> &nbsp;&bull;&nbsp; Student No: <strong><?= e($v['student_number']) ?></strong><?php endif; ?>
-        </div>
-      </div>
-    </div>
-    <div class="service-box">
-      <div>
-        <div style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Registered Competencies</div>
-        <div style="font-family:var(--serif);font-size:1.75rem;font-weight:700;color:var(--maroon-800);line-height:1.1"><?= $stats['skills'] ?> <small style="font-size:.82rem;color:var(--muted)">Skills</small></div>
-        <div style="font-size:.7rem;color:var(--muted)"><a href="/volunteer/profile.php">About Me &amp; Training &rarr;</a></div>
-      </div>
-      <div style="width:40px;height:40px;border-radius:10px;background:var(--gold-100);color:var(--gold-800);display:flex;align-items:center;justify-content:center;font-size:1.1rem">
-        <i class="fas fa-trophy"></i>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- 4 Summary KPI Cards -->
-<div class="grid g4" style="margin-bottom:1.5rem">
-  <div class="kpi-card maroon-fill">
-    <div class="kpi-top"><span>Open Opportunities</span><i class="fas fa-bullhorn"></i></div>
-    <div class="kpi-num"><?= $stats['open_acts'] ?> <small>Posted</small></div>
-    <div class="kpi-foot"><span>Extension Office Activities</span><a href="/volunteer/activities.php" style="color:var(--gold-400)">Browse &rarr;</a></div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-top"><span>My Joined Activities</span><i class="far fa-calendar-check"></i></div>
-    <div class="kpi-num"><?= $stats['assigned'] ?> <small>Engagements</small></div>
-    <div class="kpi-foot"><span>Extension Office roster</span></div>
-  </div>
-  <div class="kpi-card" style="border-top-color:#059669">
-    <div class="kpi-top"><span>Completed Missions</span><i class="fas fa-circle-check" style="color:#059669"></i></div>
-    <div class="kpi-num"><?= $stats['completed'] ?> <small style="color:#059669">Accomplished</small></div>
-    <div class="kpi-foot"><span>Attendance &amp; progress record</span></div>
-  </div>
-  <div class="kpi-card" style="border-top-color:var(--gold-500)">
-    <div class="kpi-top"><span>Skills &amp; Training</span><i class="fas fa-medal" style="color:var(--gold-500)"></i></div>
-    <div class="kpi-num"><?= $stats['skills'] ?> <small>Skills / <?= count($trainings) ?> Trainings</small></div>
-    <div class="kpi-foot"><a href="/volunteer/profile.php">Manage in About Me &rarr;</a></div>
-  </div>
-</div>
-
-<!-- Extension Activities Posted by the Extension Office (Photo Cards Grid!) -->
-<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:.5rem;margin-bottom:.85rem">
-  <div>
-    <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--maroon-800)"><i class="fas fa-satellite-dish"></i> Extension Office Feed</div>
-    <h2 style="margin:.1rem 0 0;font-size:1.45rem">Extension Activities Posted by the Office</h2>
-  </div>
-  <a class="btn btn-outline btn-sm" href="/volunteer/activities.php">View All Activities &rarr;</a>
-</div>
-
-<div class="grid g3" style="margin-bottom:1.5rem">
-  <?php foreach ($postedActs as $a):
-      $aid = (int)$a['activity_id'];
-      $my = $myMap[$aid] ?? null;
-      $ms = $my['status'] ?? null;
-      [$badgeLabel, $badgeStyle] = activity_badge($a['status']);
-      $pct = $a['volunteers_needed'] ? min(100, round($a['filled'] * 100 / $a['volunteers_needed'])) : 0;
-  ?>
-    <div class="mission-card">
-      <a href="/activity.php?id=<?= $aid ?>" class="mission-img" style="background-image:url('<?= e(activity_cover_url($a)) ?>');display:flex;justify-content:space-between;align-items:flex-start">
-        <span class="chip" style="<?= e($badgeStyle) ?>;text-transform:uppercase"><?= e($badgeLabel) ?></span>
-        <?php if ($ms && $ms !== 'cancelled'): ?><?= status_chip($ms) ?><?php endif; ?>
-      </a>
-      <div class="mission-body">
-        <div class="mission-meta"><i class="fas fa-location-dot" style="color:var(--maroon-800)"></i> <?= e($a['venue'] ?: 'Venue TBA') ?> &bull; <?= e(fmt_date($a['d'])) ?></div>
-        <a href="/activity.php?id=<?= $aid ?>" style="color:inherit"><div class="mission-title"><?= e($a['title']) ?></div></a>
-        <p class="hint" style="margin-bottom:.65rem"><?= e(mb_strimwidth(trim((string)$a['description']), 0, 120, '...')) ?></p>
-        <div style="font-size:.74rem;color:var(--muted);margin-bottom:.5rem"><i class="fas fa-user-tie"></i> Lead: <strong><?= e($a['team_lead_name']) ?></strong> &bull; <?= (int)$a['filled'] ?>/<?= (int)$a['volunteers_needed'] ?> slots</div>
-        <div style="height:5px;border-radius:99px;background:#E4E7EF;overflow:hidden"><div style="height:100%;width:<?= $pct ?>%;background:var(--maroon-800)"></div></div>
-      </div>
-      <div style="padding:.7rem 1.2rem;border-top:1px solid var(--line);background:#FAFBFD;display:flex;justify-content:space-between;align-items:center;gap:.4rem">
-        <a class="btn btn-outline btn-sm" href="/activity.php?id=<?= $aid ?>">View Details</a>
-        <?php if ($ms && $ms !== 'cancelled'): ?>
-          <span class="hint" style="font-weight:700">Joined (<?= e(status_label($ms)) ?>)</span>
-        <?php elseif ($a['status'] === 'open' && $a['allow_applications']): ?>
-          <form method="post" action="/volunteer/activities.php" style="margin:0">
-            <?= csrf_field() ?><input type="hidden" name="activity_id" value="<?= $aid ?>">
-            <button class="btn btn-sm" name="action" value="apply"><i class="fas fa-hand"></i> Join</button>
-          </form>
-        <?php endif; ?>
-      </div>
-    </div>
-  <?php endforeach; if (!$postedActs): ?>
-    <div class="card" style="grid-column:1/-1"><p class="hint" style="margin:0">No extension activities have been posted yet. Once the Extension Office creates an activity, it will appear right here on your dashboard.</p></div>
-  <?php endif; ?>
-</div>
-
-<!-- 2-Column Main Content: Left = My Assigned Activities, Right = Verified Skills & Portfolio -->
-<div class="vol-grid">
-  <div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
-        <h2 style="margin:0"><span style="width:4px;height:18px;background:var(--maroon-800);border-radius:2px;display:inline-block"></span> My Joined &amp; Assigned Activities</h2>
-        <span class="chip">Engagements (<?= count($assigns) ?>)</span>
-      </div>
-      <?php if (!$assigns): ?>
-        <div style="border:1px dashed var(--line);border-radius:10px;padding:1.25rem;background:#FAFBFD">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
-            <span class="chip chip-accepted">● Eligible for Deployment</span>
-            <span class="hint">CCMS Outreach Pool</span>
-          </div>
-          <h3 style="font-size:1.1rem;margin:.2rem 0 .35rem">Ready for Extension Activity Assignment</h3>
-          <p class="hint" style="margin:0">Click <strong>Join</strong> on any open activity above or wait for the Extension Office to assign you to an upcoming outreach mission.</p>
-        </div>
-      <?php else: foreach ($assigns as $a): ?>
-        <div style="border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:.75rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
-          <div>
-            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-              <a href="/activity.php?id=<?= (int)$a['activity_id'] ?>" style="font-weight:700;font-size:1rem;color:#111827"><?= e($a['title']) ?></a>
-              <?= status_chip($a['status']) ?>
-            </div>
-            <div class="hint" style="margin-top:.25rem">
-              <i class="far fa-calendar"></i> <?= e(fmt_date($a['d'])) ?> &bull;
-              <i class="fas fa-location-dot"></i> <?= e($a['venue'] ?: 'TBA') ?> &bull;
-              Role: <strong><?= e($a['assigned_role']) ?></strong>
-            </div>
-          </div>
-          <div style="display:flex;gap:.45rem;flex-wrap:wrap">
-            <?php if ($a['status'] === 'completed' && !empty($a['cert_file_id'])): ?>
-              <a class="btn btn-gold btn-sm" href="/certificate.php?activity_id=<?= (int)$a['activity_id'] ?>" target="_blank"><i class="fas fa-download"></i> Download Certificate</a>
-            <?php endif; ?>
-            <a class="btn btn-outline btn-sm" href="/activity.php?id=<?= (int)$a['activity_id'] ?>">Details &rarr;</a>
-          </div>
-        </div>
-      <?php endforeach; endif; ?>
-    </div>
-  </div>
-
-  <!-- Right Column: Verified Skills & Portfolio -->
-  <div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
-        <h2 style="margin:0"><span style="width:4px;height:18px;background:var(--gold-500);border-radius:2px;display:inline-block"></span> My Skills &amp; Training</h2>
-        <span class="chip"><?= count($mySkills) ?> Skills</span>
-      </div>
-      <?php foreach ($mySkills as $sk): ?>
-        <div class="skill-item">
-          <div style="display:flex;align-items:center;gap:.65rem">
-            <div style="width:32px;height:32px;border-radius:8px;background:var(--gold-100);color:var(--gold-800);display:flex;align-items:center;justify-content:center">
-              <i class="fas fa-code"></i>
-            </div>
-            <div>
-              <strong style="display:block;font-size:.88rem"><?= e($sk['skill_name']) ?></strong>
-              <span class="hint">Proficiency: <?= e(ucfirst($sk['proficiency'])) ?></span>
-            </div>
-          </div>
-          <span class="chip <?= $sk['verification_status'] === 'verified' ? 'chip-accepted' : 'chip-pending' ?>">
-            <?= e(ucfirst($sk['verification_status'])) ?>
-          </span>
-        </div>
-      <?php endforeach; if (!$mySkills): ?>
-        <p class="hint">No skills listed yet.</p>
-      <?php endif; ?>
-      <div style="margin-top:1rem">
-        <a class="btn btn-outline btn-sm" href="/volunteer/profile.php" style="width:100%"><i class="fas fa-id-card"></i> Open About Me (Edit Info, Skills &amp; Training)</a>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- My Extension Certificates Vault -->
-<div class="card" style="margin-top:.5rem">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem">
+<!-- Compact Volunteer Welcome Bar -->
+<div class="vol-head-card">
+  <div style="display:flex;align-items:center;gap:.95rem;flex-wrap:wrap">
+    <a href="/volunteer/profile.php" title="Edit Profile"><?= vol_avatar_html($v, 'vol-head-avatar') ?></a>
     <div>
-      <h2 style="margin:0"><span style="width:4px;height:18px;background:var(--gold-500);border-radius:2px;display:inline-block"></span> My Extension Certificates Vault</h2>
-      <p class="hint" style="margin:.15rem 0 0">Official training and participation certificates recorded by the Extension Office.</p>
+      <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
+        <h1 style="margin:0;font-size:1.5rem"><?= e(ucwords(strtolower(full_name($v)))) ?></h1>
+        <span class="chip chip-accepted">Active</span>
+      </div>
+      <div class="hint" style="margin-top:.15rem;font-size:.82rem">
+        <?= e($v['volunteer_code']) ?> &bull; <?= e($v['college_code']) ?> &bull;
+        <?= $v['volunteer_type'] === 'student' ? e($v['program_name'] ?: 'Student Volunteer') : e($v['designation'] ?: 'Non-Teaching Personnel') ?>
+      </div>
     </div>
   </div>
-  <?php if (!$certs): ?>
-    <p class="hint" style="margin:0">No certificates unlocked yet. Once an activity you joined is marked <strong>Completed</strong> by the Extension Office and a certificate template is uploaded, your personalized certificate will appear here ready for download.</p>
-  <?php else: ?>
-    <div class="grid g3">
-      <?php foreach ($certs as $c): ?>
-        <div class="cert-card">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="hint" style="font-weight:800;font-size:.68rem;letter-spacing:.05em">INSTITUTIONAL CERTIFICATE</span>
-            <span class="chip chip-accepted">● Completed</span>
-          </div>
-          <h3 style="font-size:1.1rem;margin:.35rem 0"><?= e($c['title']) ?></h3>
-          <div class="hint" style="margin-bottom:.85rem">Role: <strong><?= e($c['assigned_role']) ?></strong> &bull; Date: <?= e(fmt_date($c['issued_date'])) ?></div>
-          <a class="btn btn-sm" style="width:100%" href="/certificate.php?activity_id=<?= (int)$c['activity_id'] ?>" target="_blank">
-            <i class="fas fa-download"></i> Download Personalized Certificate
-          </a>
-        </div>
-      <?php endforeach; ?>
+  <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+    <a class="btn btn-sm" href="/volunteer/activities.php"><i class="fas fa-calendar-check"></i> Browse Activities</a>
+    <a class="btn btn-outline btn-sm" href="/volunteer/profile.php"><i class="fas fa-id-card"></i> About Me</a>
+  </div>
+</div>
+
+<!-- 4 Clean Personal Summary KPIs -->
+<div class="grid g4" style="margin-bottom:1.25rem">
+  <a href="/volunteer/activities.php?tab=joined" class="kpi-card maroon-fill" style="color:#fff">
+    <div class="kpi-top"><span>Ongoing Joined</span><i class="far fa-calendar-check"></i></div>
+    <div class="kpi-num"><?= $activeJoined ?></div>
+    <div class="kpi-foot"><span>Active schedules</span><span>View &rarr;</span></div>
+  </a>
+  <a href="/volunteer/activities.php?tab=completed" class="kpi-card" style="color:inherit;border-top-color:#059669">
+    <div class="kpi-top"><span>Completed Activities</span><i class="fas fa-circle-check" style="color:#059669"></i></div>
+    <div class="kpi-num" style="color:#059669"><?= $completedCnt ?></div>
+    <div class="kpi-foot"><span>Finished outreach</span><span>History &rarr;</span></div>
+  </a>
+  <div class="kpi-card" style="border-top-color:var(--gold-500)">
+    <div class="kpi-top"><span>Certificates Ready</span><i class="fas fa-certificate" style="color:var(--gold-800)"></i></div>
+    <div class="kpi-num"><?= $certsReady ?></div>
+    <div class="kpi-foot"><span>Downloadable below</span></div>
+  </div>
+  <a href="/rankings.php" class="kpi-card" style="color:inherit">
+    <div class="kpi-top"><span>Service Points</span><i class="fas fa-trophy" style="color:var(--maroon-800)"></i></div>
+    <div class="kpi-num" style="color:var(--maroon-800)"><?= $servicePts ?> <small>pts</small></div>
+    <div class="kpi-foot"><span>Top Volunteers</span><span>Rankings &rarr;</span></div>
+  </a>
+</div>
+
+<!-- Main 2-Column Focused Layout -->
+<div class="vol-dash-layout">
+  <!-- Left: Volunteer Schedule Calendar -->
+  <div>
+    <?php render_activity_calendar('volDashCal', $calEvents, [
+        'title' => 'My Volunteer Schedule Calendar',
+        'subtitle' => 'Shows every extension activity you are joining or have completed, including date and time.',
+        'empty' => 'You have no joined activities scheduled in this month.',
+    ]); ?>
+  </div>
+
+  <!-- Right: Concise My Activities & Certificates Summary -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
+      <h2 style="margin:0;font-size:1.12rem">My Activities &amp; Certificates</h2>
+      <a href="/volunteer/activities.php?tab=joined" style="font-size:.78rem;font-weight:700">See All &rarr;</a>
     </div>
-  <?php endif; ?>
+
+    <?php if (!$assigns): ?>
+      <p class="hint" style="margin:0 0 .9rem">You haven't joined any extension activities yet. Browse open opportunities to get started.</p>
+      <a class="btn btn-sm" href="/volunteer/activities.php?tab=ongoing">Browse Ongoing Activities &rarr;</a>
+    <?php else: foreach (array_slice($assigns, 0, 6) as $a):
+        $tStr = !empty($a['st']) ? fmt_time($a['st']) . (!empty($a['et']) ? ' – ' . fmt_time($a['et']) : '') : 'Time TBA';
+    ?>
+      <div class="my-act-row">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.45rem;flex-wrap:wrap">
+          <a href="/activity.php?id=<?= (int)$a['activity_id'] ?>" style="font-weight:700;color:#111827;font-size:.94rem"><?= e($a['title']) ?></a>
+          <?= status_chip($a['status']) ?>
+        </div>
+        <div class="hint" style="font-size:.76rem;margin:.25rem 0 .55rem">
+          <i class="far fa-calendar"></i> <?= e(fmt_date($a['d'])) ?> &bull;
+          <i class="far fa-clock"></i> <?= e($tStr) ?><br>
+          <i class="fas fa-location-dot"></i> <?= e($a['venue'] ?: 'Venue TBA') ?> &bull; Role: <strong><?= e($a['assigned_role']) ?></strong>
+        </div>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+          <?php if ($a['status'] === 'completed' && !empty($a['cert_file_id'])): ?>
+            <a class="btn btn-gold btn-sm" href="/certificate.php?activity_id=<?= (int)$a['activity_id'] ?>" target="_blank"><i class="fas fa-download"></i> Certificate</a>
+          <?php endif; ?>
+          <a class="btn btn-outline btn-sm" href="/activity.php?id=<?= (int)$a['activity_id'] ?>">Details &rarr;</a>
+        </div>
+      </div>
+    <?php endforeach; endif; ?>
+  </div>
 </div>
 <?php page_footer();

@@ -157,19 +157,19 @@ function site_settings(): array {
     static $s = null;
     if ($s === null) {
         $defaults = [
-            'landing_announce_tag'   => 'Institutional Portal',
-            'landing_announce_text'  => 'A.Y. 2026–2027 Extension Mobilization Drive is Now Active • University of Camarines Norte Outreach',
+            'landing_announce_tag'   => 'Volunteer Drive Open',
+            'landing_announce_text'  => 'A.Y. 2026–2027 UCN Extension Volunteer Registration is Now Open',
             'landing_hero_pill'      => 'University of Camarines Norte • Extension Office',
-            'landing_hero_title'     => 'Empowering Communities Through <em>Technology</em>, Service, and Innovation',
-            'landing_hero_desc'      => 'The official volunteer registration and mobilization portal for University of Camarines Norte students and non-teaching personnel across all 10 UCN colleges and campuses. Register your competencies, join accredited community extension missions, and track your official service record.',
-            'landing_hero_badge'     => 'Field Deployment Live',
-            'landing_float_title'    => '100% Certified Portfolio',
-            'landing_float_desc'     => 'Skills Profiling, Activity Matching & Verified Service Records',
+            'landing_hero_title'     => 'Join Us: Be a UCN Extension <em>Volunteer</em> Today',
+            'landing_hero_desc'      => 'Students and Non-Teaching Personnel across all 10 UCN colleges are invited to join community outreach programs, share your skills, and earn verified extension certificates.',
+            'landing_hero_badge'     => 'Volunteer Drive Open',
+            'landing_float_title'    => 'Instant Activation',
+            'landing_float_desc'     => 'Register once and join activities right away',
             'landing_hero_file_id'   => '',
             'landing_student_title'  => 'UCN Student Volunteers',
-            'landing_student_desc'   => 'Designed for undergraduate and graduate students across all UCN colleges seeking real-world community deployment, outreach experience, and leadership credentialing.',
-            'landing_staff_title'    => 'Non-Teaching Personnel Volunteers',
-            'landing_staff_desc'     => 'Open to university administrative, technical, and support professionals contributing mentorship, event coordination, and community liaison support.',
+            'landing_student_desc'   => 'Open to undergraduate and graduate students from all 10 UCN colleges ready to serve and build real-world skills.',
+            'landing_staff_title'    => 'Non-Teaching Personnel',
+            'landing_staff_desc'     => 'Open to university administrative and support staff helping guide, organize, and support community outreach.',
         ];
         $rows = q('SELECT setting_key,setting_value FROM system_setting')->fetchAll(PDO::FETCH_KEY_PAIR);
         $s = array_merge($defaults, $rows ?: []);
@@ -186,15 +186,16 @@ function page_header(string $title, string $area = 'public'): void {
     $cur = $_SERVER['SCRIPT_NAME'] ?? '';
     $nav = [
         '/index.php' => '<i class="fas fa-house"></i> Home',
-        '/index.php#missions' => '<i class="fas fa-calendar-check"></i> Active Programs',
-        '/index.php#pathways' => '<i class="fas fa-route"></i> Volunteer Pathways',
-        '/index.php#colleges' => '<i class="fas fa-building-columns"></i> UCN Colleges',
+        '/index.php#benefits' => '<i class="fas fa-gift"></i> Benefits',
+        '/index.php#missions' => '<i class="fas fa-calendar-check"></i> Activities',
+        '/rankings.php' => '<i class="fas fa-trophy"></i> Top Volunteers',
         '/register.php' => '<i class="fas fa-user-plus"></i> Register as Volunteer',
     ];
     if ($u && (int)$u['role_id'] === ROLE_VOLUNTEER) {
         $nav = [
             '/volunteer/dashboard.php' => '<i class="fas fa-gauge-high"></i> Dashboard',
             '/volunteer/activities.php' => '<i class="fas fa-calendar-check"></i> Available Activities',
+            '/rankings.php' => '<i class="fas fa-trophy"></i> Top Volunteers',
             '/volunteer/profile.php' => '<i class="fas fa-id-card"></i> About Me',
         ];
     } elseif ($u) {
@@ -203,6 +204,7 @@ function page_header(string $title, string $area = 'public'): void {
             '/admin/dashboard.php' => '<i class="fas fa-chart-pie"></i> Administrative Dashboard',
             '/admin/directory.php' => '<i class="fas fa-id-card-clip"></i> Volunteer Directory &amp; Skills',
             '/admin/activities.php' => '<i class="fas fa-calendar-days"></i> Extension Activities',
+            '/rankings.php' => '<i class="fas fa-trophy"></i> Top Volunteers',
             '/admin/reports.php' => '<i class="fas fa-chart-column"></i> Reports &amp; Analytics',
         ];
     }
@@ -218,18 +220,19 @@ function page_header(string $title, string $area = 'public'): void {
     echo '<meta name="theme-color" content="#4A0714">';
     echo '<meta name="apple-mobile-web-app-capable" content="yes">';
     echo '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">';
-    echo '<meta name="apple-mobile-web-app-title" content="GRACE PORTAL- EVRMS">';
+    echo '<meta name="apple-mobile-web-app-title" content="GRACE PORTAL">';
     echo '<link rel="manifest" href="/manifest.json">';
-    echo '<title>' . e($title) . ' | GRACE PORTAL- EVRMS</title>';
+    echo '<link rel="icon" type="image/png" href="/assets/img/esd_logo.png">';
+    echo '<title>' . e($title) . ' | GRACE PORTAL: Extension Volunteer Registration for Students and Non-Teaching Personnel</title>';
     echo '<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">';
     echo '<link rel="stylesheet" href="/assets/css/style.css"></head><body>';
     echo '<header class="ev-header">';
     echo '  <div class="ev-top"><div class="ev-top-inner">';
     echo '    <a class="ev-brand" href="' . ($u && (int)$u['role_id'] === ROLE_VOLUNTEER ? '/volunteer/dashboard.php' : '/index.php') . '">';
-    echo '      <div class="ev-seal"><i class="fas fa-university"></i></div>';
+    echo '      <div class="ev-seal"><img src="/assets/img/esd_logo.png" alt="Extension Services Division Logo"></div>';
     echo '      <div class="ev-brand-text">';
-    echo '        <div class="ev-brand-row"><span class="ev-title">GRACE PORTAL- EVRMS</span> <span class="ev-badge">UCN EXTENSION</span></div>';
-    echo '        <div class="ev-sub">University of Camarines Norte &bull; Extension Office</div>';
+    echo '        <div class="ev-brand-row"><span class="ev-title">GRACE PORTAL</span> <span class="ev-badge">UCN EXTENSION</span></div>';
+    echo '        <div class="ev-sub">Extension Volunteer Registration for Students and Non-Teaching Personnel</div>';
     echo '      </div>';
     echo '    </a>';
     echo '    <div class="ev-top-right">';
@@ -277,7 +280,7 @@ function page_footer(): void {
         echo '</nav>';
     }
     echo '<footer class="ev-footer"><div class="ev-footer-inner">';
-    echo '<div><strong class="ev-foot-brand">GRACE PORTAL- EVRMS</strong> <span>Extension Volunteer Registration and Management System</span></div>';
+    echo '<div><strong class="ev-foot-brand">GRACE PORTAL:</strong> <span>Extension Volunteer Registration for Students and Non-Teaching Personnel</span></div>';
     echo '<div>&copy; ' . date('Y') . ' University of Camarines Norte &bull; Extension Office. Official Institutional Portal.</div>';
     echo '</div></footer></body></html>';
 }

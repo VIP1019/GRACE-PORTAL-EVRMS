@@ -170,19 +170,19 @@ if (($_GET['format'] ?? '') === 'csv') {
     $attCols = ['Activity Title', 'Session Date', 'Volunteer ID', 'Full Name', 'College', 'Year / Standing', 'Attendance Status'];
 
     if ($sec === 'active') {
-        send_csv('UCN_EVRMS_Active_Volunteers_' . date('Ymd') . '.csv', $activeCols, $activeRows, 'Complete Active Volunteers Roster (Per College)', $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_Active_Volunteers_' . date('Ymd') . '.csv', $activeCols, $activeRows, 'Complete Active Volunteers Roster (Per College)', $filterSummary);
     } elseif ($sec === 'participation') {
-        send_csv('UCN_EVRMS_College_Participation_' . date('Ymd') . '.csv', $partCols, $partRows, 'Colleges Participating per Extension Activity', $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_College_Participation_' . date('Ymd') . '.csv', $partCols, $partRows, 'Colleges Participating per Extension Activity', $filterSummary);
     } elseif ($sec === 'year_level') {
-        send_csv('UCN_EVRMS_Year_Level_Breakdown_' . date('Ymd') . '.csv', $yearCols, $yearRows, 'Volunteers by College & Year Level Distribution', $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_Year_Level_Breakdown_' . date('Ymd') . '.csv', $yearCols, $yearRows, 'Volunteers by College & Year Level Distribution', $filterSummary);
     } elseif ($sec === 'skill_trained') {
-        send_csv('UCN_EVRMS_Skills_And_Training_' . date('Ymd') . '.csv', $skillCols, $skillRows, 'Volunteers by Skill & Training Background (Per College)', $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_Skills_And_Training_' . date('Ymd') . '.csv', $skillCols, $skillRows, 'Volunteers by Skill & Training Background (Per College)', $filterSummary);
     } elseif ($sec === 'attendance') {
-        send_csv('UCN_EVRMS_Attendance_Log_' . date('Ymd') . '.csv', $attCols, $attRows, 'Official Activity Attendance Log', $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_Attendance_Log_' . date('Ymd') . '.csv', $attCols, $attRows, 'Official Activity Attendance Log', $filterSummary);
     } elseif ($sec === 'suitability') {
-        send_csv('UCN_EVRMS_Suitability_Ranking_' . date('Ymd') . '.csv', $suitCols, $suitRows, 'Volunteer Suitability Ranking — ' . $selectedActTitle, $filterSummary);
+        send_csv('UCN_GRACE_PORTAL_Suitability_Ranking_' . date('Ymd') . '.csv', $suitCols, $suitRows, 'Volunteer Suitability Ranking — ' . $selectedActTitle, $filterSummary);
     } else {
-        send_master_csv('UCN_EVRMS_Master_Analytics_Report_' . date('Ymd') . '.csv', [
+        send_master_csv('UCN_GRACE_PORTAL_Master_Analytics_Report_' . date('Ymd') . '.csv', [
             ['title' => '1. Volunteer Suitability Ranking — ' . $selectedActTitle, 'cols' => $suitCols, 'rows' => $suitRows],
             ['title' => '2. Colleges Participating per Activity', 'cols' => $partCols, 'rows' => $partRows],
             ['title' => '3. Volunteers by College & Year Level', 'cols' => $yearCols, 'rows' => $yearRows],

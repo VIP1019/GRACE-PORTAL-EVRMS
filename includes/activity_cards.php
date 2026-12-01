@@ -25,17 +25,25 @@ function activity_badge(string $status): array {
     };
 }
 
-/** $a needs: activity_id,title,description,venue,status,d,filled,volunteers_needed,team_lead_name. */
+/** $a needs: activity_id,title,description,venue,status,d,st,et,filled,volunteers_needed,team_lead_name. */
 function render_activity_card(array $a, string $manageUrl = ''): void {
     [$label, $style] = activity_badge($a['status']);
-    $desc = mb_strimwidth(trim((string)$a['description']), 0, 150, '...');
-    $url = '/activity.php?id=' . (int)$a['activity_id']; ?>
+    $desc = mb_strimwidth(trim((string)$a['description']), 0, 140, '...');
+    $url = '/activity.php?id=' . (int)$a['activity_id'];
+    $timeStr = !empty($a['st']) ? fmt_time($a['st']) . (!empty($a['et']) ? ' – ' . fmt_time($a['et']) : '') : '';
+    ?>
   <div class="mission-card">
     <a href="<?= e($url) ?>" class="mission-img" style="background-image:url('<?= e(activity_cover_url($a)) ?>');display:block">
       <span class="chip" style="<?= e($style) ?>;text-transform:uppercase"><?= e($label) ?></span>
     </a>
     <div class="mission-body">
-      <div class="mission-meta"><i class="fas fa-location-dot"></i> <?= e($a['venue'] ?: 'Venue TBA') ?> &bull; <?= e(fmt_date($a['d'] ?? null)) ?></div>
+      <div class="mission-meta" style="display:flex;flex-wrap:wrap;gap:.35rem .7rem;align-items:center">
+        <span><i class="far fa-calendar"></i> <?= e(fmt_date($a['d'] ?? null)) ?></span>
+        <?php if ($timeStr !== ''): ?>
+          <span><i class="far fa-clock"></i> <?= e($timeStr) ?></span>
+        <?php endif; ?>
+        <span><i class="fas fa-location-dot"></i> <?= e($a['venue'] ?: 'Venue TBA') ?></span>
+      </div>
       <a href="<?= e($url) ?>" style="color:inherit"><div class="mission-title"><?= e($a['title']) ?></div></a>
       <p class="hint"><?= e($desc) ?></p>
     </div>
@@ -49,9 +57,12 @@ function render_activity_card(array $a, string $manageUrl = ''): void {
   </div>
 <?php }
 
-/** Standard SELECT for card lists. */
+/** Standard SELECT for card lists (includes Date & Start/End Time). */
 function activity_card_sql(string $where = '1=1', string $order = 'x.activity_id DESC', string $limit = ''): string {
-    return "SELECT x.*,(SELECT MIN(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) d,
+    return "SELECT x.*,
+        (SELECT MIN(session_date) FROM activity_session s WHERE s.activity_id=x.activity_id) d,
+        (SELECT start_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date ASC, session_id ASC LIMIT 1) st,
+        (SELECT end_time FROM activity_session s WHERE s.activity_id=x.activity_id ORDER BY session_date ASC, session_id ASC LIMIT 1) et,
         (SELECT COUNT(*) FROM volunteer_assignment a WHERE a.activity_id=x.activity_id AND a.status IN ('accepted','assigned','completed')) filled
         FROM extension_activity x WHERE $where ORDER BY $order $limit";
 }

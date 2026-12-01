@@ -120,7 +120,7 @@ function send_master_csv(string $filename, array $sections, string $filterDesc =
     <x:ExcelWorkbook>
       <x:ExcelWorksheets>
         <x:ExcelWorksheet>
-          <x:Name>GRACE PORTAL- EVRMS Report</x:Name>
+          <x:Name>GRACE PORTAL Report</x:Name>
           <x:WorksheetOptions>
             <x:DisplayGridlines/>
             <x:FitToPage/>
@@ -273,7 +273,7 @@ function send_master_csv(string $filename, array $sections, string $filterDesc =
     <!-- Official UCN Institutional Header Banner -->
     <tr><td colspan="<?= $maxCols ?>" class="uni-banner-top">REPUBLIC OF THE PHILIPPINES</td></tr>
     <tr><td colspan="<?= $maxCols ?>" class="uni-banner-main">UNIVERSITY OF CAMARINES NORTE (UCN)</td></tr>
-    <tr><td colspan="<?= $maxCols ?>" class="uni-banner-sub">EXTENSION SERVICES OFFICE &bull; GRACE PORTAL- EVRMS</td></tr>
+    <tr><td colspan="<?= $maxCols ?>" class="uni-banner-sub">GRACE PORTAL: EXTENSION VOLUNTEER REGISTRATION FOR STUDENTS AND NON-TEACHING PERSONNEL</td></tr>
     <tr><td colspan="<?= $maxCols ?>" class="report-title-bar"><?= e(strtoupper($mainTitle)) ?></td></tr>
     <tr><td colspan="<?= $maxCols ?>" style="height:8px"></td></tr>
 
@@ -345,7 +345,7 @@ function send_master_csv(string $filename, array $sections, string $filterDesc =
       <td colspan="<?= (int)floor($maxCols / 2) ?>" class="meta-val" style="padding:14px 12px">
         <strong>PREPARED &amp; EXPORTED BY:</strong><br><br>
         <u><strong><?= e(strtoupper($genBy)) ?></strong></u><br>
-        <span style="color:#6B7280;font-size:9pt">Extension Office Administrator &bull; GRACE PORTAL- EVRMS</span>
+        <span style="color:#6B7280;font-size:9pt">Extension Office Administrator &bull; GRACE PORTAL</span>
       </td>
       <td colspan="<?= $maxCols - (int)floor($maxCols / 2) ?>" class="meta-val" style="padding:14px 12px">
         <strong>NOTED &amp; CERTIFIED CORRECT:</strong><br><br>
@@ -355,7 +355,7 @@ function send_master_csv(string $filename, array $sections, string $filterDesc =
     </tr>
     <tr>
       <td colspan="<?= $maxCols ?>" class="foot-bar">
-        OFFICIAL INSTITUTIONAL REPORT &bull; GRACE PORTAL- EVRMS &bull; UNIVERSITY OF CAMARINES NORTE EXTENSION SERVICES OFFICE
+        OFFICIAL INSTITUTIONAL REPORT &bull; GRACE PORTAL: EXTENSION VOLUNTEER REGISTRATION FOR STUDENTS AND NON-TEACHING PERSONNEL
       </td>
     </tr>
   </table>
