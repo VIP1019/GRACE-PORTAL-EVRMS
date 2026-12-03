@@ -18,11 +18,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email = strtolower(trim((string)($_POST['smtp_email'] ?? '')));
         $pass = preg_replace('/\s+/', '', (string)($_POST['smtp_app_password'] ?? ''));
         $name = trim((string)($_POST['smtp_from_name'] ?? 'GRACE PORTAL — UCN Extension Office'));
+        $siteUrl = rtrim(trim((string)($_POST['site_url'] ?? 'http://ucngraceportal.rf.gd')), '/');
         set_setting('smtp_email', $email, $uid);
         if ($pass !== '') {
             set_setting('smtp_app_password', $pass, $uid);
         }
         set_setting('smtp_from_name', $name ?: 'GRACE PORTAL — UCN Extension Office', $uid);
+        if ($siteUrl !== '' && preg_match('#^https?://#i', $siteUrl)) {
+            set_setting('site_url', $siteUrl, $uid);
+        }
         audit($uid, 'update_smtp', 'system_setting', null);
         flash('success', 'Gmail SMTP settings saved! Every activity notification will now automatically be sent to volunteers\' Gmail accounts.');
         redirect('/admin/notifications.php');
@@ -141,6 +145,10 @@ page_header('Notifications & Gmail Integration', 'admin');
 
       <label for="smtp_from_name">Sender Display Name</label>
       <input type="text" id="smtp_from_name" name="smtp_from_name" value="<?= e($cfg['smtp_from_name'] ?? 'GRACE PORTAL — UCN Extension Office') ?>">
+
+      <label for="site_url">Portal Public URL (for Gmail Button Links)</label>
+      <input type="url" id="site_url" name="site_url" value="<?= e($cfg['site_url'] ?? 'http://ucngraceportal.rf.gd') ?>" placeholder="http://ucngraceportal.rf.gd">
+      <div class="hint">Used for the "Open GRACE PORTAL" button inside Gmail notifications so links work from any phone or computer.</div>
 
       <p style="margin-top:1rem">
         <button class="btn" type="submit"><i class="fas fa-floppy-disk"></i> Save Gmail SMTP Settings</button>

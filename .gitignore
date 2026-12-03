@@ -1,4 +1,5 @@
 /storage/backups/
+/deploy_infinityfree/
 *.log
 .DS_Store
 Thumbs.db

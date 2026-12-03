@@ -1,0 +1,9 @@
+Options -Indexes
+RewriteEngine On
+
+# Block direct web access to private backend folders
+RewriteRule ^(config|includes|storage|database|scripts)(/|$) - [F,L]
+
+# Route all requests cleanly into /public/
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(.*)$ public/$1 [L]

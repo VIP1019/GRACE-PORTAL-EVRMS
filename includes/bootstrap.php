@@ -6,7 +6,8 @@ $CONFIG = require __DIR__ . '/../config/config.php';
 ini_set('display_errors', $CONFIG['debug'] ? '1' : '0');
 error_reporting(E_ALL);
 
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $isHttps]);
 session_start();
 
 header('X-Frame-Options: DENY');
@@ -170,6 +171,7 @@ function site_settings(): array {
             'landing_student_desc'   => 'Open to undergraduate and graduate students from all 10 UCN colleges ready to serve and build real-world skills.',
             'landing_staff_title'    => 'Non-Teaching Personnel',
             'landing_staff_desc'     => 'Open to university administrative and support staff helping guide, organize, and support community outreach.',
+            'site_url'               => 'http://ucngraceportal.rf.gd',
         ];
         $rows = q('SELECT setting_key,setting_value FROM system_setting')->fetchAll(PDO::FETCH_KEY_PAIR);
         $s = array_merge($defaults, $rows ?: []);
@@ -183,11 +185,11 @@ function set_setting(string $k, string $v, int $uid): void {
 
 function page_header(string $title, string $area = 'public'): void {
     $u = current_user();
-    $cur = $_SERVER['SCRIPT_NAME'] ?? '';
+    $cur = preg_replace('#^/public(?=/|$)#', '', $_SERVER['SCRIPT_NAME'] ?? '');
     $nav = [
         '/index.php' => '<i class="fas fa-house"></i> Home',
         '/index.php#benefits' => '<i class="fas fa-gift"></i> Benefits',
-        '/index.php#missions' => '<i class="fas fa-calendar-check"></i> Activities',
+        '/activities.php' => '<i class="fas fa-calendar-check"></i> Activities',
         '/rankings.php' => '<i class="fas fa-trophy"></i> Top Volunteers',
         '/register.php' => '<i class="fas fa-user-plus"></i> Register as Volunteer',
     ];
@@ -262,7 +264,7 @@ function page_header(string $title, string $area = 'public'): void {
 }
 function page_footer(): void {
     $u = current_user();
-    $cur = $_SERVER['SCRIPT_NAME'] ?? '';
+    $cur = preg_replace('#^/public(?=/|$)#', '', $_SERVER['SCRIPT_NAME'] ?? '');
     echo '</main>';
     if ($u && (int)$u['role_id'] === ROLE_VOLUNTEER) {
         echo '<nav class="mobile-bottom-nav no-print">';

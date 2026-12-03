@@ -52,7 +52,13 @@ $lk = lookups();
 $totalVol = (int)q('SELECT COUNT(*) FROM volunteer WHERE registration_status<>"draft"')->fetchColumn();
 $totalColleges = (int)q('SELECT COUNT(*) FROM college WHERE is_enabled=1')->fetchColumn();
 $totalSkills = (int)q('SELECT COUNT(*) FROM skill WHERE is_active=1')->fetchColumn();
-$missions = q(activity_card_sql("x.status<>'draft'", "x.activity_id DESC", "LIMIT 6"))->fetchAll();
+$totalPublishedActs = (int)q("SELECT COUNT(*) FROM extension_activity WHERE status IN ('open','ongoing','completed','postponed')")->fetchColumn();
+// Show a concise highlight (top 3) on Home; full list & filters live on /activities.php
+$missions = q(activity_card_sql(
+    "x.status IN ('open','ongoing','completed','postponed')",
+    "FIELD(x.status,'open','ongoing','postponed','completed'), d DESC, x.activity_id DESC",
+    "LIMIT 3"
+))->fetchAll();
 
 // Top 3 volunteers preview for landing spotlight
 $topVolunteers = q("
@@ -445,16 +451,16 @@ page_header('Home');
     <p><?= nl2br(e($cfg['landing_hero_desc'])) ?></p>
 
     <div class="invite-actions">
-      <a class="btn" href="/register.php"><i class="fas fa-user-plus"></i> Register as Volunteer</a>
-      <a class="btn btn-outline" href="#missions"><i class="fas fa-calendar-check"></i> View Activities</a>
-      <?php if ($u): ?>
-        <a class="btn btn-soft" href="/admin/dashboard.php"><i class="fas fa-gauge-high"></i> Admin Dashboard</a>
-        <?php if ($isAdmin): ?>
-          <button type="button" class="btn btn-gold" onclick="document.getElementById('landingEditorModal').classList.add('open')">
-            <i class="fas fa-pen-to-square"></i> Edit Page &amp; Photo
-          </button>
-        <?php endif; ?>
+      <?php if ($isAdmin): ?>
+        <button type="button" class="btn btn-gold" onclick="document.getElementById('landingEditorModal').classList.add('open')">
+          <i class="fas fa-pen-to-square"></i> Edit Page Content &amp; Photo
+        </button>
+        <span class="chip" style="background:#FAFBFD;color:var(--muted);border:1px solid var(--line);font-size:.76rem">
+          <i class="fas fa-eye"></i> Admin Public Preview Mode
+        </span>
       <?php else: ?>
+        <a class="btn" href="/register.php"><i class="fas fa-user-plus"></i> Register as Volunteer</a>
+        <a class="btn btn-outline" href="/activities.php"><i class="fas fa-calendar-check"></i> View Activities</a>
         <a class="btn btn-soft" href="/login.php"><i class="fas fa-right-to-bracket"></i> Sign In</a>
       <?php endif; ?>
     </div>
@@ -479,7 +485,7 @@ page_header('Home');
   </div>
   <div class="metric-item">
     <div class="metric-icon"><i class="fas fa-calendar-check"></i></div>
-    <div><div class="metric-num"><?= count($missions) ?></div><div class="metric-label">Active Programs</div></div>
+    <div><div class="metric-num"><?= $totalPublishedActs ?></div><div class="metric-label">Extension Activities</div></div>
   </div>
   <div class="metric-item">
     <div class="metric-icon"><i class="fas fa-building-columns"></i></div>
@@ -523,20 +529,18 @@ page_header('Home');
   </div>
 </section>
 
-<!-- 4. ACTIVE EXTENSION ACTIVITIES -->
+<!-- 4. FEATURED EXTENSION ACTIVITIES PREVIEW -->
 <section id="missions" style="margin-bottom:2.3rem">
   <div class="section-bar">
     <div>
-      <h2>Upcoming &amp; Active Extension Activities</h2>
-      <p>Click any activity to view its schedule, venue, and volunteer roles.</p>
+      <h2>Featured Extension Activities</h2>
+      <p>A quick look at our latest community programs. Open the full directory to filter ongoing and completed activities.</p>
     </div>
-    <div style="display:flex;gap:.5rem;align-items:center">
-      <?php if ($isAdmin): ?>
-        <a class="btn btn-sm" href="/admin/create_activity.php"><i class="fas fa-plus"></i> Post Activity</a>
-      <?php else: ?>
-        <a class="btn btn-soft btn-sm" href="/register.php">Join as Volunteer &rarr;</a>
-      <?php endif; ?>
-    </div>
+    <?php if (!$isAdmin): ?>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <a class="btn btn-sm" href="/activities.php">View All Activities (<?= $totalPublishedActs ?>) &rarr;</a>
+      </div>
+    <?php endif; ?>
   </div>
 
   <div class="grid g3">
@@ -597,7 +601,9 @@ page_header('Home');
         <h3><?= e($cfg['landing_student_title']) ?></h3>
         <p><?= e($cfg['landing_student_desc']) ?></p>
       </div>
-      <div><a class="btn" href="/register.php?type=student" style="width:100%">Register as Student Volunteer &rarr;</a></div>
+      <?php if (!$isAdmin): ?>
+        <div><a class="btn" href="/register.php?type=student" style="width:100%">Register as Student Volunteer &rarr;</a></div>
+      <?php endif; ?>
     </div>
 
     <div class="join-card">
@@ -606,10 +612,13 @@ page_header('Home');
         <h3><?= e($cfg['landing_staff_title']) ?></h3>
         <p><?= e($cfg['landing_staff_desc']) ?></p>
       </div>
-      <div><a class="btn btn-soft" href="/register.php?type=non_teaching" style="width:100%">Register as Non-Teaching Personnel &rarr;</a></div>
+      <?php if (!$isAdmin): ?>
+        <div><a class="btn btn-soft" href="/register.php?type=non_teaching" style="width:100%">Register as Non-Teaching Personnel &rarr;</a></div>
+      <?php endif; ?>
     </div>
   </div>
 
+  <?php if (!$isAdmin): ?>
   <div class="card" style="padding:1.25rem 1.4rem">
     <form action="/register.php" method="get">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.85rem">
@@ -646,6 +655,7 @@ page_header('Home');
       </div>
     </form>
   </div>
+  <?php endif; ?>
 </section>
 
 <!-- 5. PARTICIPATING COLLEGES (COMPACT) -->

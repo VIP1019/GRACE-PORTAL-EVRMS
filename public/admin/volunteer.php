@@ -4,7 +4,7 @@ require __DIR__ . '/../../includes/activity_lib.php';
 require __DIR__ . '/../../includes/activity_cards.php';
 csrf_check();
 $u = require_admin();
-$vid = (int)($_GET['id'] ?? 0);
+$vid = (int)($_GET['id'] ?? $_POST['volunteer_id'] ?? 0);
 $v = q('SELECT v.*,c.college_code,c.college_name,p.program_name FROM volunteer v JOIN college c ON c.college_id=v.college_id LEFT JOIN program p ON p.program_id=v.program_id WHERE v.volunteer_id=?', [$vid])->fetch();
 if (!$v) { http_response_code(404); exit('Volunteer not found.'); }
 
@@ -40,11 +40,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit($uid, $action, 'volunteer', $vid, ['active' => $v['active_status']], ['active' => $new, 'remark' => $remark]);
         flash('success', 'Volunteer set to ' . $new . '.');
     } elseif ($action === 'verify_skill') {
+        $vsid = (int)($_POST['volunteer_skill_id'] ?? 0);
         $sid = (int)($_POST['skill_id'] ?? 0);
-        $st = ($_POST['level'] ?? '') === 'verified' ? 'verified' : 'supported';
-        q('UPDATE volunteer_skill SET verification_status=?,verified_by=?,verified_at=NOW() WHERE volunteer_id=? AND skill_id=?', [$st, $uid, $vid, $sid]);
-        audit($uid, 'verify_skill', 'volunteer', $vid, null, ['skill_id' => $sid, 'status' => $st]);
-        flash('success', 'Skill marked as ' . $st . '.');
+        $reqLevel = (string)($_POST['level'] ?? 'verified');
+        $st = in_array($reqLevel, ['claimed', 'supported', 'verified'], true) ? $reqLevel : 'verified';
+
+        $skRow = $vsid
+            ? q('SELECT vs.volunteer_skill_id, vs.skill_id, s.skill_name FROM volunteer_skill vs JOIN skill s ON s.skill_id=vs.skill_id WHERE vs.volunteer_skill_id=? AND vs.volunteer_id=?', [$vsid, $vid])->fetch()
+            : q('SELECT vs.volunteer_skill_id, vs.skill_id, s.skill_name FROM volunteer_skill vs JOIN skill s ON s.skill_id=vs.skill_id WHERE vs.volunteer_id=? AND vs.skill_id=?', [$vid, $sid])->fetch();
+
+        if (!$skRow) {
+            flash('error', 'Skill record could not be found for this volunteer.');
+        } else {
+            $verifiedBy = $st === 'claimed' ? null : $uid;
+            if ($st === 'claimed') {
+                q('UPDATE volunteer_skill SET verification_status="claimed", verified_by=NULL, verified_at=NULL WHERE volunteer_skill_id=?', [$skRow['volunteer_skill_id']]);
+            } else {
+                q('UPDATE volunteer_skill SET verification_status=?, verified_by=?, verified_at=NOW() WHERE volunteer_skill_id=?', [$st, $verifiedBy, $skRow['volunteer_skill_id']]);
+                q('UPDATE skill SET approval_status="approved" WHERE skill_id=? AND approval_status="suggested"', [$skRow['skill_id']]);
+            }
+            audit($uid, 'verify_skill', 'volunteer', $vid, null, ['skill_id' => (int)$skRow['skill_id'], 'status' => $st]);
+            if ($st === 'verified' || $st === 'supported') {
+                notify(
+                    (int)$v['user_id'],
+                    'skill',
+                    'Skill ' . ucfirst($st) . ': ' . $skRow['skill_name'],
+                    'Your skill "' . $skRow['skill_name'] . '" has been marked as ' . ucfirst($st) . ' by the Extension Office.',
+                    '/volunteer/profile.php'
+                );
+            }
+            flash('success', 'Skill "' . $skRow['skill_name'] . '" marked as ' . ucfirst($st) . '.');
+        }
     } elseif ($action === 'verify_training') {
         $tid = (int)($_POST['training_id'] ?? 0);
         $st = ($_POST['level'] ?? '') === 'rejected' ? 'rejected' : 'verified';
@@ -53,8 +79,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('UPDATE volunteer_skill vs JOIN volunteer_training vt ON vt.volunteer_id=vs.volunteer_id JOIN training_skill ts ON ts.training_id=vt.training_id AND ts.skill_id=vs.skill_id
                SET vs.verification_status="supported" WHERE vt.volunteer_training_id=? AND vs.verification_status="claimed"', [$tid]);
         }
+        $trTitle = (string)q('SELECT t.title FROM volunteer_training vt JOIN training t ON t.training_id=vt.training_id WHERE vt.volunteer_training_id=?', [$tid])->fetchColumn();
         audit($uid, 'verify_training', 'volunteer', $vid, null, ['training' => $tid, 'status' => $st]);
-        flash('success', 'Training marked as ' . $st . '.');
+        if ($trTitle !== '') {
+            notify(
+                (int)$v['user_id'],
+                'training',
+                'Training ' . ucfirst($st) . ': ' . $trTitle,
+                'Your training record "' . $trTitle . '" was marked as ' . ucfirst($st) . ' by the Extension Office.',
+                '/volunteer/profile.php#training-section'
+            );
+        }
+        flash('success', 'Training marked as ' . ucfirst($st) . '.');
     } elseif ($action === 'admin_edit_volunteer') {
         $fn = mb_substr(trim((string)($_POST['first_name'] ?? '')), 0, 80) ?: $v['first_name'];
         $mn = mb_substr(trim((string)($_POST['middle_name'] ?? '')), 0, 80) ?: null;
@@ -118,21 +154,25 @@ page_header(full_name($v) . ' — Volunteer Dossier', 'admin');
     align-items: flex-start;
   }
   .dossier-head {
-    padding: 0 1.6rem 1.35rem;
+    padding: 1.05rem 1.6rem 1.35rem;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 1.15rem;
     flex-wrap: wrap;
-    margin-top: -40px;
+    background: #fff;
   }
   .dossier-avatar {
-    width: 86px;
-    height: 86px;
+    width: 92px;
+    height: 92px;
+    margin-top: -58px;
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
     border-radius: 16px;
     background: linear-gradient(135deg, var(--maroon-700), var(--maroon-950));
     border: 4px solid #fff;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.14);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.16);
     color: var(--gold-400);
     font-family: var(--serif);
     font-size: 2rem;
@@ -179,7 +219,7 @@ page_header(full_name($v) . ' — Volunteer Dossier', 'admin');
   </div>
 
   <div class="dossier-head">
-    <div style="display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap">
+    <div style="display:flex;align-items:flex-start;gap:1.1rem;flex-wrap:wrap">
       <?= vol_avatar_html($v, 'dossier-avatar') ?>
       <div>
         <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">
@@ -254,16 +294,31 @@ page_header(full_name($v) . ' — Volunteer Dossier', 'admin');
     <table>
       <thead><tr><th>Skill</th><th>Level</th><th>Basis</th><th>Verify</th></tr></thead>
       <tbody>
-      <?php foreach ($skills as $s): ?>
+      <?php foreach ($skills as $s):
+          $vs = (string)$s['verification_status'];
+          $chipStyle = $vs === 'verified'
+              ? 'class="chip chip-accepted"'
+              : ($vs === 'supported' ? 'class="chip" style="background:#EFF6FF;color:#1D4ED8"' : 'class="chip chip-pending"');
+      ?>
         <tr>
           <td><strong><?= e($s['skill_name']) ?></strong></td>
           <td><?= e(ucfirst($s['proficiency'])) ?></td>
-          <td><span class="chip <?= $s['verification_status'] === 'verified' ? 'chip-accepted' : 'chip-pending' ?>"><?= e(ucfirst($s['verification_status'])) ?></span></td>
+          <td><span <?= $chipStyle ?>><?= e(ucfirst($vs)) ?></span></td>
           <td>
-            <form method="post" style="display:flex;gap:.25rem;margin:0">
-              <?= csrf_field() ?><input type="hidden" name="action" value="verify_skill"><input type="hidden" name="skill_id" value="<?= (int)$s['skill_id'] ?>">
-              <button class="btn btn-sm btn-outline" name="level" value="supported">Supported</button>
-              <button class="btn btn-sm btn-ok" name="level" value="verified">Verify</button>
+            <form method="post" action="/admin/volunteer.php?id=<?= $vid ?>" style="display:flex;gap:.3rem;flex-wrap:wrap;margin:0">
+              <?= csrf_field() ?>
+              <input type="hidden" name="volunteer_id" value="<?= $vid ?>">
+              <input type="hidden" name="action" value="verify_skill">
+              <input type="hidden" name="volunteer_skill_id" value="<?= (int)$s['volunteer_skill_id'] ?>">
+              <input type="hidden" name="skill_id" value="<?= (int)$s['skill_id'] ?>">
+              <?php if ($vs !== 'supported'): ?>
+                <button type="submit" class="btn btn-sm btn-outline" name="level" value="supported">Supported</button>
+              <?php endif; ?>
+              <?php if ($vs !== 'verified'): ?>
+                <button type="submit" class="btn btn-sm btn-ok" name="level" value="verified"><i class="fas fa-check"></i> Verify</button>
+              <?php else: ?>
+                <button type="submit" class="btn btn-sm btn-outline" name="level" value="claimed" title="Reset to Claimed">Unverify</button>
+              <?php endif; ?>
             </form>
           </td>
         </tr>
@@ -284,10 +339,13 @@ page_header(full_name($v) . ' — Volunteer Dossier', 'admin');
           <td><?= e($t['sk'] ?: '-') ?></td>
           <td><span class="chip <?= $t['verification_status'] === 'verified' ? 'chip-accepted' : 'chip-pending' ?>"><?= e(ucfirst($t['verification_status'])) ?></span></td>
           <td>
-            <form method="post" style="display:flex;gap:.25rem;margin:0">
-              <?= csrf_field() ?><input type="hidden" name="action" value="verify_training"><input type="hidden" name="training_id" value="<?= (int)$t['volunteer_training_id'] ?>">
-              <button class="btn btn-sm btn-ok" name="level" value="verified">Verify</button>
-              <button class="btn btn-sm btn-bad" name="level" value="rejected">Reject</button>
+            <form method="post" action="/admin/volunteer.php?id=<?= $vid ?>" style="display:flex;gap:.25rem;margin:0">
+              <?= csrf_field() ?>
+              <input type="hidden" name="volunteer_id" value="<?= $vid ?>">
+              <input type="hidden" name="action" value="verify_training">
+              <input type="hidden" name="training_id" value="<?= (int)$t['volunteer_training_id'] ?>">
+              <button type="submit" class="btn btn-sm btn-ok" name="level" value="verified">Verify</button>
+              <button type="submit" class="btn btn-sm btn-bad" name="level" value="rejected">Reject</button>
             </form>
           </td>
         </tr>

@@ -156,21 +156,27 @@ page_header('About Me — Profile, Skills & Training', 'volunteer');
     align-items: flex-start;
   }
   .about-head {
-    padding: 0 1.6rem 1.4rem;
+    padding: 1.05rem 1.6rem 1.4rem;
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 1.15rem;
     flex-wrap: wrap;
-    margin-top: -38px;
+    background: #fff;
+  }
+  .about-avatar-wrap {
+    position: relative;
+    margin-top: -58px;
+    z-index: 2;
+    flex-shrink: 0;
   }
   .about-avatar {
-    width: 84px;
-    height: 84px;
+    width: 92px;
+    height: 92px;
     border-radius: 16px;
     background: linear-gradient(135deg, var(--maroon-700), var(--maroon-950));
     border: 4px solid #fff;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.14);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.16);
     color: var(--gold-400);
     font-family: var(--serif);
     font-size: 2rem;
@@ -361,8 +367,8 @@ page_header('About Me — Profile, Skills & Training', 'volunteer');
     </div>
   </div>
   <div class="about-head">
-    <div style="display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap">
-      <div style="position:relative">
+    <div style="display:flex;align-items:flex-start;gap:1.1rem;flex-wrap:wrap">
+      <div class="about-avatar-wrap">
         <?= vol_avatar_html($v, 'about-avatar') ?>
         <form method="post" enctype="multipart/form-data" id="avatarUploadForm" style="margin:0">
           <?= csrf_field() ?><input type="hidden" name="form_action" value="upload_avatar">
@@ -459,7 +465,12 @@ page_header('About Me — Profile, Skills & Training', 'volunteer');
             </div>
           </div>
         </div>
-        <span class="chip <?= $sk['verification_status'] === 'verified' ? 'chip-accepted' : 'chip-pending' ?>">
+        <?php
+          $skChip = $sk['verification_status'] === 'verified'
+              ? 'class="chip chip-accepted"'
+              : ($sk['verification_status'] === 'supported' ? 'class="chip" style="background:#EFF6FF;color:#1D4ED8"' : 'class="chip chip-pending"');
+        ?>
+        <span <?= $skChip ?>>
           <?= e(ucfirst($sk['verification_status'])) ?>
         </span>
       </div>

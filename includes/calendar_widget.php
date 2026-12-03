@@ -95,9 +95,9 @@ function render_activity_calendar(string $id, array $events, array $opts = []): 
   }
   .ev-cal-weekdays {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
-    margin-bottom: 4px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 5px;
     text-align: center;
     font-size: .68rem;
     font-weight: 800;
@@ -105,13 +105,19 @@ function render_activity_calendar(string $id, array $events, array $opts = []): 
     letter-spacing: .05em;
     color: var(--muted);
   }
+  .ev-cal-weekdays > div {
+    min-width: 0;
+    padding: .25rem 0;
+  }
   .ev-cal-grid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 4px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
   }
   .ev-cal-cell {
-    min-height: 76px;
+    min-width: 0;
+    min-height: 78px;
+    overflow: hidden;
     border: 1px solid #ECEEF4;
     border-radius: 9px;
     padding: .35rem .4rem;
@@ -143,7 +149,10 @@ function render_activity_calendar(string $id, array $events, array $opts = []): 
     font-size: .7rem;
   }
   .ev-cal-pill {
-    font-size: .66rem;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    font-size: .65rem;
     font-weight: 700;
     padding: 2px 5px;
     border-radius: 5px;
