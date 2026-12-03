@@ -191,8 +191,16 @@ function render_activity_calendar(string $id, array $events, array $opts = []): 
     margin-top: .5rem;
   }
   @media (max-width: 640px) {
-    .ev-cal-cell { min-height: 54px; padding: .25rem; }
-    .ev-cal-pill { font-size: .6rem; padding: 1px 3px; }
+    .ev-cal-card { padding: .9rem .8rem; }
+    .ev-cal-head { flex-direction: column; align-items: stretch; gap: .6rem; }
+    .ev-cal-nav { justify-content: space-between; width: 100%; }
+    .ev-cal-month { min-width: 0; flex: 1; font-size: 1rem; }
+    .ev-cal-weekdays { gap: 3px; font-size: .62rem; }
+    .ev-cal-grid { gap: 3px; }
+    .ev-cal-cell { min-height: 52px; padding: .22rem; border-radius: 7px; }
+    .ev-cal-day { font-size: .68rem; }
+    .ev-cal-pill { font-size: .56rem; padding: 1px 3px; border-left-width: 2px; }
+    .ev-cal-detail-item { flex-direction: column; align-items: flex-start; }
   }
 </style>
 <?php endif; ?>

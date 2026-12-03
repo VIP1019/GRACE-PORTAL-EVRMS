@@ -74,27 +74,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'broadcast') {
         $subject = trim((string)($_POST['subject'] ?? ''));
         $body = trim((string)($_POST['body'] ?? ''));
-        $aid = (int)($_POST['activity_id'] ?? 0);
+        $targetKey = trim((string)($_POST['target'] ?? ''));
+        $alsoEmail = !empty($_POST['send_gmail']);
         if ($subject === '' || $body === '') {
             flash('error', 'Enter both a subject and message for your notification.');
             redirect('/admin/notifications.php');
         }
-        if ($aid > 0) {
+        $targets = [];
+        $link = '/volunteer/dashboard.php';
+        $annAid = null;
+        $annAud = 'accepted';
+
+        if (str_starts_with($targetKey, 'vol:')) {
+            $tUid = (int)substr($targetKey, 4);
+            $row = q("SELECT user_id, email FROM volunteer WHERE user_id=? AND registration_status='accepted' AND active_status='active'", [$tUid])->fetch();
+            if ($row) $targets = [$row];
+            $annAud = 'individual';
+        } elseif (str_starts_with($targetKey, 'act:')) {
+            $aid = (int)substr($targetKey, 4);
+            $annAid = $aid ?: null;
+            $annAud = 'activity';
             $targets = q("SELECT v.user_id,v.email FROM volunteer_assignment a JOIN volunteer v ON v.volunteer_id=a.volunteer_id WHERE a.activity_id=? AND a.status IN ('pending','accepted','assigned','completed')", [$aid])->fetchAll();
             $link = '/activity.php?id=' . $aid;
-        } else {
+        } elseif ($targetKey === 'all') {
             $targets = q("SELECT user_id,email FROM volunteer WHERE registration_status='accepted' AND active_status='active'")->fetchAll();
-            $link = '/volunteer/dashboard.php';
         }
-        q('INSERT INTO announcement (title,body,activity_id,audience,created_by) VALUES (?,?,?,?,?)',
-          [$subject, $body, $aid ?: null, $aid ? 'activity' : 'accepted', $uid]);
+
+        if (!$targets) {
+            flash('error', 'Select a valid recipient (individual volunteer or activity with participants).');
+            redirect('/admin/notifications.php');
+        }
+
+        if ($annAud !== 'individual') {
+            q('INSERT INTO announcement (title,body,activity_id,audience,created_by) VALUES (?,?,?,?,?)',
+              [$subject, $body, $annAid, $annAud, $uid]);
+        }
         $sentCount = 0;
         foreach ($targets as $t) {
-            notify((int)$t['user_id'], 'announcement', $subject, $body, $link);
+            notify((int)$t['user_id'], 'announcement', $subject, $body, $link, $alsoEmail);
             $sentCount++;
         }
-        audit($uid, 'broadcast_notification', 'announcement', (int)db()->lastInsertId());
-        flash('success', "Announcement sent to $sentCount volunteer(s) (in-app and via Gmail)!");
+        audit($uid, 'broadcast_notification', 'notification', null, null, ['target' => $targetKey, 'count' => $sentCount, 'emailed' => $alsoEmail]);
+        flash('success', "Sent to $sentCount volunteer(s)" . ($alsoEmail ? ' (in-app + individual Gmail)!' : ' (in-app portal bell only).'));
         redirect('/admin/notifications.php');
     } elseif ($action === 'delete_notification') {
         $nid = (int)($_POST['notification_id'] ?? 0);
@@ -107,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $cfg = site_settings();
 $smtpReady = !empty($cfg['smtp_email']) && !empty($cfg['smtp_app_password']);
 $activities = q("SELECT activity_id,title FROM extension_activity ORDER BY activity_id DESC")->fetchAll();
+$volList = q("SELECT user_id, first_name, last_name, email, volunteer_code FROM volunteer WHERE registration_status='accepted' AND active_status='active' ORDER BY first_name, last_name")->fetchAll();
 $myNotes = q('SELECT * FROM notification WHERE user_id=? ORDER BY created_at DESC LIMIT 15', [$uid])->fetchAll();
 $outbox = q('SELECT n.*,v.first_name,v.last_name,v.email AS vol_email,u.email AS u_email
              FROM notification n
@@ -121,7 +143,7 @@ page_header('Notifications & Gmail Integration', 'admin');
   <div>
     <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--maroon-800)"><i class="fas fa-envelope-open-text"></i> Real-Time Volunteer Alerts &amp; Gmail Delivery</div>
     <h1 style="margin:.15rem 0 0">Notifications &amp; Gmail Center</h1>
-    <p class="hint" style="margin:.15rem 0 0">Connect a Gmail account so every activity created, role assigned, status update, or certificate unlocked automatically emails the volunteer's Gmail inbox.</p>
+    <p class="hint" style="margin:.15rem 0 0">Only important, individual alerts (selected/assigned role, activity completed, certificate ready, skill verified, or direct messages) are emailed to each volunteer's personal Gmail.</p>
   </div>
   <span class="chip <?= $smtpReady ? 'chip-accepted' : 'chip-pending' ?>">
     ● Gmail SMTP: <?= $smtpReady ? 'Connected (' . e($cfg['smtp_email']) . ')' : 'Setup Required Below' ?>
@@ -169,29 +191,44 @@ page_header('Notifications & Gmail Integration', 'admin');
     <?php endif; ?>
   </div>
 
-  <!-- Right Card: Broadcast Activity Announcement to Volunteers' Gmail + In-App -->
+  <!-- Right Card: Send Individual or Activity-Specific Notification -->
   <div class="card">
-    <h2><i class="fas fa-bullhorn" style="color:var(--maroon-800)"></i> 2. Send Activity Update / Announcement to Volunteers</h2>
-    <p class="hint">Send an immediate notification (both in-app and directly to their Gmail inbox) to all active volunteers or to participants of a specific activity.</p>
+    <h2><i class="fas fa-bullhorn" style="color:var(--maroon-800)"></i> 2. Send Individual or Activity Notification</h2>
+    <p class="hint">Send an important update directly to a specific volunteer or only to participants of a specific activity—avoiding unnecessary emails to unrelated volunteers.</p>
     <form method="post">
       <?= csrf_field() ?>
       <input type="hidden" name="action" value="broadcast">
-      <label for="activity_id">Target Audience *</label>
-      <select id="activity_id" name="activity_id">
-        <option value="0">All Active Registered Volunteers</option>
-        <?php foreach ($activities as $a): ?>
-          <option value="<?= (int)$a['activity_id'] ?>">Participants of: <?= e($a['title']) ?></option>
-        <?php endforeach; ?>
+      <label for="target">Recipient *</label>
+      <select id="target" name="target" required>
+        <option value="">-- Choose Recipient --</option>
+        <optgroup label="Specific Individual Volunteer">
+          <?php foreach ($volList as $vl): ?>
+            <option value="vol:<?= (int)$vl['user_id'] ?>"><?= e(trim($vl['first_name'] . ' ' . $vl['last_name']) . ' (' . $vl['email'] . ')') ?></option>
+          <?php endforeach; ?>
+        </optgroup>
+        <optgroup label="Participants of a Specific Activity Only">
+          <?php foreach ($activities as $a): ?>
+            <option value="act:<?= (int)$a['activity_id'] ?>">Participants of: <?= e($a['title']) ?></option>
+          <?php endforeach; ?>
+        </optgroup>
+        <optgroup label="General Portal Notice">
+          <option value="all">All Active Volunteers</option>
+        </optgroup>
       </select>
 
       <label for="subject">Notification Subject / Title *</label>
-      <input type="text" id="subject" name="subject" maxlength="200" placeholder="e.g. Tree Planting Assembly Time & Reminders" required>
+      <input type="text" id="subject" name="subject" maxlength="200" placeholder="e.g. Important Schedule Reminder" required>
 
       <label for="body">Message Body *</label>
-      <textarea id="body" name="body" rows="4" placeholder="Write the activity announcement, schedule update, or instructions here..." required></textarea>
+      <textarea id="body" name="body" rows="4" placeholder="Write the update or instructions here..." required></textarea>
+
+      <label style="display:flex;align-items:center;gap:.45rem;margin-top:.75rem;text-transform:none;font-weight:600;cursor:pointer">
+        <input type="checkbox" name="send_gmail" value="1" checked style="width:auto;accent-color:var(--maroon-800)">
+        Also send directly to recipient's Gmail (important alert)
+      </label>
 
       <p style="margin-top:1rem">
-        <button class="btn" type="submit"><i class="fas fa-paper-plane"></i> Send Notification &amp; Email Now</button>
+        <button class="btn" type="submit"><i class="fas fa-paper-plane"></i> Send Notification</button>
       </p>
     </form>
   </div>
@@ -201,10 +238,7 @@ page_header('Notifications & Gmail Integration', 'admin');
 <div class="card table-wrap">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem">
     <h2 style="margin:0"><i class="fas fa-inbox" style="color:var(--gold-500)"></i> Outgoing Volunteer Notifications &amp; Gmail Delivery Log</h2>
-    <form method="post" style="margin:0">
-      <?= csrf_field() ?><input type="hidden" name="action" value="resend_all_unsent">
-      <button class="btn btn-gold btn-sm" type="submit"><i class="fas fa-paper-plane"></i> Email All Unsent Notifications to Gmail</button>
-    </form>
+    <span class="hint">Only important individual alerts are automatically emailed; use the row button to manually email any specific entry.</span>
   </div>
   <table>
     <thead><tr><th>Date</th><th>Volunteer &amp; Gmail</th><th>Type</th><th>Title &amp; Message</th><th>Read in Portal</th><th>Gmail Delivery</th></tr></thead>

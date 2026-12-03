@@ -350,7 +350,13 @@ page_header('About Me — Profile, Skills & Training', 'volunteer');
     flex-wrap: wrap;
   }
 
-  @media (max-width: 880px) { .about-cols { grid-template-columns: 1fr; } }
+  @media (max-width: 880px) {
+    .about-cols { grid-template-columns: 1fr; }
+    .about-head { padding: .95rem 1rem 1.15rem; }
+    .about-avatar-wrap { margin-top: -46px; }
+    .about-avatar { width: 78px; height: 78px; font-size: 1.6rem; }
+    .info-grid { padding: 1rem; grid-template-columns: 1fr; }
+  }
 </style>
 
 <!-- Complete About Me Summary Dossier -->

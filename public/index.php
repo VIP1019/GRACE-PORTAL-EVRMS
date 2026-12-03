@@ -434,10 +434,14 @@ page_header('Home');
   }
 
   @media (max-width: 860px) {
-    .invite-hero { grid-template-columns: 1fr; padding: 1.5rem 1.35rem; gap: 1.5rem; }
-    .invite-hero h1 { font-size: 2rem; }
-    .invite-photo { height: 220px; }
-    .metrics-strip { grid-template-columns: 1fr 1fr; }
+    .invite-hero { grid-template-columns: 1fr; padding: 1.35rem 1.15rem; gap: 1.35rem; }
+    .invite-hero h1 { font-size: 1.85rem; }
+    .invite-hero p { font-size: .92rem; }
+    .invite-actions .btn { flex: 1 1 auto; text-align: center; }
+    .invite-photo { height: 210px; }
+    .metrics-strip { grid-template-columns: 1fr 1fr; padding: .9rem 1rem; gap: .8rem; }
+    .metric-num { font-size: 1.25rem; }
+    .colleges-wrap { grid-template-columns: 1fr; }
   }
 </style>
 

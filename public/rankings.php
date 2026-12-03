@@ -532,9 +532,19 @@ page_header('Top Volunteers');
   .rk-tag.supported { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE; }
 
   @media (max-width: 760px) {
+    .rank-hero { padding: 1.25rem 1.15rem; }
+    .rank-hero h1 { font-size: 1.55rem; }
+    .rank-toolbar { flex-direction: column; align-items: stretch; padding: .85rem; }
+    .rank-filter-group { flex-direction: column; align-items: stretch; }
+    .rank-filter-group input, .rank-filter-group select { width: 100%; min-width: 0; }
+    .type-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
     .rk-stat-grid { grid-template-columns: 1fr 1fr; }
+    .pts-bar-wrap { min-width: 90px; }
+    .pts-track { display: none; }
+    .rank-table th, .rank-table td { padding: .65rem .55rem; font-size: .8rem; }
     .rank-table th:nth-child(4), .rank-table td:nth-child(4),
-    .rank-table th:nth-child(5), .rank-table td:nth-child(5) { display: none; }
+    .rank-table th:nth-child(5), .rank-table td:nth-child(5),
+    .rank-table th:nth-child(7), .rank-table td:nth-child(7) { display: none; }
   }
 </style>
 

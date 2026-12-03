@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q('UPDATE extension_activity SET status=? WHERE activity_id=?', [$_POST['status'], $aid]);
         if (in_array($_POST['status'], ['cancelled', 'postponed'], true)) {
             foreach (q("SELECT v.user_id FROM volunteer_assignment a JOIN volunteer v ON v.volunteer_id=a.volunteer_id WHERE a.activity_id=? AND a.status IN ('pending','accepted','assigned')", [$aid])->fetchAll(PDO::FETCH_COLUMN) as $vu)
-                notify((int)$vu, 'activity', 'Activity ' . $_POST['status'] . ': ' . $title, 'Please check the activity page for updates.', '/volunteer/activities.php');
+                notify((int)$vu, 'activity', 'Activity ' . $_POST['status'] . ': ' . $title, 'Please check the activity page for updates.', '/volunteer/activities.php', true);
         }
         audit($uid, 'activity_status', 'extension_activity', $aid, ['status' => $act['status']], ['status' => $_POST['status']]);
         flash('success', 'Activity status updated.');
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (q("SELECT v.user_id,v.volunteer_id FROM volunteer_assignment a JOIN volunteer v ON v.volunteer_id=a.volunteer_id WHERE a.activity_id=? AND a.status='completed'", [$aid])->fetchAll() as $cv) {
                 q('INSERT IGNORE INTO certificate (volunteer_id,title,issuer,issued_date,activity_id,file_id,uploaded_by) VALUES (?,?,?,CURDATE(),?,?,?)',
                   [(int)$cv['volunteer_id'], $title . ' — Certificate of Participation', 'UCN Extension Office', $aid, $newId, $uid]);
-                notify((int)$cv['user_id'], 'certificate', 'Certificate ready: ' . $title, 'Your personalized certificate is now ready to download!', '/certificate.php?activity_id=' . $aid);
+                notify((int)$cv['user_id'], 'certificate', 'Certificate ready: ' . $title, 'Your personalized certificate is now ready to download!', '/certificate.php?activity_id=' . $aid, true);
             }
             audit($uid, 'activity_cert_template', 'extension_activity', $aid);
             flash('success', 'Blank certificate template uploaded! Completed participants can now download it with their name automatically printed.');
@@ -106,11 +106,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($filled >= $need) { flash('error', "Quota full ($filled / $need). Raise the quota first or decline other applicants."); redirect($self); }
             $role = mb_substr(trim((string)($_POST['assigned_role'] ?? '')), 0, 100) ?: 'Volunteer';
             q("UPDATE volunteer_assignment SET status='accepted',assigned_role=?,assigned_by=? WHERE assignment_id=?", [$role, $uid, $asid]);
-            notify((int)$as['user_id'], 'assignment', 'Selected for: ' . $title, 'You were accepted as ' . $role . '. Check the schedule and venue in your portal.', '/volunteer/activities.php');
+            notify((int)$as['user_id'], 'assignment', 'Selected for: ' . $title, 'You were accepted as ' . $role . '. Check the schedule and venue in your portal.', '/volunteer/activities.php', true);
             flash('success', 'Volunteer accepted.');
         } elseif ($action === 'decline') {
             q("UPDATE volunteer_assignment SET status='declined',assigned_by=? WHERE assignment_id=?", [$uid, $asid]);
-            notify((int)$as['user_id'], 'assignment', 'Application update: ' . $title, 'Your application was not selected for this activity. Thank you for volunteering.', '/volunteer/activities.php');
+            notify((int)$as['user_id'], 'assignment', 'Application update: ' . $title, 'Your application was not selected for this activity. Thank you for volunteering.', '/volunteer/activities.php', true);
             flash('success', 'Application declined.');
         } else {
             q("UPDATE volunteer_assignment SET status='cancelled',assigned_by=? WHERE assignment_id=?", [$uid, $asid]);
@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $newSt = $existingAs['status'] === 'completed' ? 'completed' : 'accepted';
                     q('UPDATE volunteer_assignment SET assigned_role=?,status=?,assigned_by=? WHERE assignment_id=?', [$role, $newSt, $uid, $existingAs['assignment_id']]);
-                    notify((int)$vol['user_id'], 'assignment', 'Role assigned in: ' . $title, 'You have been assigned the role of ' . $role . '.', '/volunteer/activities.php');
+                    notify((int)$vol['user_id'], 'assignment', 'Role assigned in: ' . $title, 'You have been assigned the role of ' . $role . '.', '/volunteer/activities.php', true);
                     audit($uid, 'assign_role_volunteer', 'volunteer_assignment', (int)$existingAs['assignment_id'], null, ['role' => $role]);
                     flash('success', 'Volunteer assigned as ' . $role . '.');
                 }
@@ -140,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('error', "Quota full ($filled / $need).");
             } else {
                 q("INSERT INTO volunteer_assignment (volunteer_id,activity_id,assigned_role,source,status,assigned_by) VALUES (?,?,?,'assigned','assigned',?)", [$vid, $aid, $role, $uid]);
-                notify((int)$vol['user_id'], 'assignment', 'Assigned to: ' . $title, 'You were assigned as ' . $role . '.', '/volunteer/activities.php');
+                notify((int)$vol['user_id'], 'assignment', 'Assigned to: ' . $title, 'You were assigned as ' . $role . '.', '/volunteer/activities.php', true);
                 audit($uid, 'assign_volunteer', 'volunteer_assignment', (int)db()->lastInsertId());
                 flash('success', 'Volunteer assigned as ' . $role . '.');
             }
@@ -174,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 q('INSERT IGNORE INTO certificate (volunteer_id,title,issuer,issued_date,activity_id,file_id,uploaded_by) VALUES (?,?,?,CURDATE(),?,?,?)',
                   [(int)$as['volunteer_id'], $title . ' — Certificate of Participation', 'UCN Extension Office', $aid, (int)$act['cert_file_id'], $uid]);
             }
-            notify((int)$as['user_id'], 'progress', 'Activity completed: ' . $title, 'Your participation was marked Completed! You can now download your personalized certificate.', '/volunteer/dashboard.php');
+            notify((int)$as['user_id'], 'progress', 'Activity completed: ' . $title, 'Your participation was marked Completed! You can now download your personalized certificate.', '/volunteer/dashboard.php', true);
             flash('success', 'Marked as completed! This participant can now download their certificate.');
         }
     }

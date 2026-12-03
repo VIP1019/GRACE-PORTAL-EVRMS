@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('UPDATE volunteer SET volunteer_code=? WHERE volunteer_id=?', [sprintf('VOL-%s-%05d', date('Y'), $vid), $vid]);
             save_skills($vid, $mine);
             q('INSERT INTO volunteer_status_history (volunteer_id,old_status,new_status,remark,changed_by) VALUES (?,NULL,"accepted","Account registered and automatically activated",?)', [$vid, $uid]);
-            notify($uid, 'registration', 'Welcome to CCMS G.R.A.C.E. Volunteers!', 'Your volunteer account is active. You can now view activities, track your progress, and manage your skills.', '/volunteer/dashboard.php');
+            notify($uid, 'registration', 'Welcome to GRACE PORTAL!', 'Your volunteer account is active. You can now view activities, track your progress, and manage your skills.', '/volunteer/dashboard.php', false);
             foreach (q('SELECT user_id FROM user_account WHERE role_id IN (1,2) AND account_status="active"')->fetchAll(PDO::FETCH_COLUMN) as $aid) {
                 notify((int)$aid, 'registration', 'New volunteer registered', $d['first_name'] . ' ' . $d['last_name'] . ' registered as an active volunteer.', '/admin/volunteer.php?id=' . $vid);
             }

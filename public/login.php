@@ -337,7 +337,10 @@ $flashes = flashes();
 
     @media (max-width: 900px) {
       .auth-hero { display: none; }
-      .auth-form-panel { flex: 1; padding: 1.25rem; }
+      .auth-form-panel { flex: 1; padding: 1rem; }
+      .auth-card { padding: 1.5rem 1.25rem; border-radius: 14px; }
+      .input-icon-wrap input { font-size: 16px; min-height: 44px; }
+      .auth-submit { min-height: 44px; }
     }
   </style>
 </head>

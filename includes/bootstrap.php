@@ -104,22 +104,31 @@ function audit(?int $uid, string $action, string $entity, ?int $eid, $old = null
       [$uid, $action, $entity, $eid, $old === null ? null : json_encode($old), $new === null ? null : json_encode($new), $_SERVER['REMOTE_ADDR'] ?? null]);
 }
 
-function notify(int $uid, string $type, string $title, ?string $body = null, ?string $link = null): void {
+function notify(int $uid, string $type, string $title, ?string $body = null, ?string $link = null, bool $sendEmail = false): void {
     q('INSERT INTO notification (user_id,type,title,body,link) VALUES (?,?,?,?,?)', [$uid, $type, $title, $body, $link]);
     $nid = (int)db()->lastInsertId();
-    // Automatically email the user's Gmail / registered email if Gmail SMTP is configured
-    $userRow = q('SELECT u.email, v.email AS vol_email FROM user_account u LEFT JOIN volunteer v ON v.user_id=u.user_id WHERE u.user_id=?', [$uid])->fetch();
+    // Only send Gmail for important individual notifications explicitly marked with $sendEmail = true
+    if (!$sendEmail) return;
+
+    $userRow = q('SELECT u.role_id, u.email, u.full_name, v.first_name, v.email AS vol_email
+                  FROM user_account u
+                  LEFT JOIN volunteer v ON v.user_id=u.user_id
+                  WHERE u.user_id=?', [$uid])->fetch();
+    if (!$userRow) return;
+
+    // Strictly use this specific individual's own email address
     $targetEmail = '';
-    if ($userRow) {
-        if (!empty($userRow['vol_email']) && filter_var($userRow['vol_email'], FILTER_VALIDATE_EMAIL)) {
-            $targetEmail = $userRow['vol_email'];
-        } elseif (!empty($userRow['email']) && filter_var($userRow['email'], FILTER_VALIDATE_EMAIL)) {
-            $targetEmail = $userRow['email'];
-        }
+    if ((int)$userRow['role_id'] === ROLE_VOLUNTEER && !empty($userRow['vol_email']) && filter_var($userRow['vol_email'], FILTER_VALIDATE_EMAIL)) {
+        $targetEmail = trim((string)$userRow['vol_email']);
+    } elseif (!empty($userRow['email']) && filter_var($userRow['email'], FILTER_VALIDATE_EMAIL)) {
+        $targetEmail = trim((string)$userRow['email']);
     }
+
     if ($targetEmail !== '') {
+        $firstName = trim((string)($userRow['first_name'] ?: $userRow['full_name'] ?: 'Volunteer'));
+        $personalBody = "Hello " . $firstName . ",\n\n" . (string)($body ?? $title);
         require_once __DIR__ . '/mailer_lib.php';
-        [$ok, $_err] = send_gmail_notification($targetEmail, $title, (string)($body ?? $title), $link);
+        [$ok, $_err] = send_gmail_notification($targetEmail, $title, $personalBody, $link);
         if ($ok && $nid) {
             q('UPDATE notification SET emailed_at=NOW() WHERE notification_id=?', [$nid]);
         }
@@ -279,6 +288,13 @@ function page_footer(): void {
         echo '  <a href="/admin/activities.php"' . ($cur === '/admin/activities.php' ? ' class="active"' : '') . '><i class="fas fa-calendar-days"></i><span>Activities</span></a>';
         echo '  <a href="/admin/directory.php"' . ($cur === '/admin/directory.php' ? ' class="active"' : '') . '><i class="fas fa-users"></i><span>Directory</span></a>';
         echo '  <a href="/admin/reports.php"' . ($cur === '/admin/reports.php' ? ' class="active"' : '') . '><i class="fas fa-file-lines"></i><span>Reports</span></a>';
+        echo '</nav>';
+    } else {
+        echo '<nav class="mobile-bottom-nav no-print">';
+        echo '  <a href="/index.php"' . ($cur === '/index.php' ? ' class="active"' : '') . '><i class="fas fa-house"></i><span>Home</span></a>';
+        echo '  <a href="/activities.php"' . ($cur === '/activities.php' ? ' class="active"' : '') . '><i class="fas fa-calendar-check"></i><span>Activities</span></a>';
+        echo '  <a href="/rankings.php"' . ($cur === '/rankings.php' ? ' class="active"' : '') . '><i class="fas fa-trophy"></i><span>Top</span></a>';
+        echo '  <a href="/register.php"' . ($cur === '/register.php' ? ' class="active"' : '') . '><i class="fas fa-user-plus"></i><span>Register</span></a>';
         echo '</nav>';
     }
     echo '<footer class="ev-footer"><div class="ev-footer-inner">';

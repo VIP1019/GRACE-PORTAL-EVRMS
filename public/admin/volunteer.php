@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db(); $pdo->beginTransaction();
         q('UPDATE volunteer SET registration_status=?,status_remark=?,active_status=IF(?="accepted","active",active_status) WHERE volunteer_id=?', [$m['reg'], $remark ?: null, $m['reg'], $vid]);
         q('INSERT INTO volunteer_status_history (volunteer_id,old_status,new_status,remark,changed_by) VALUES (?,?,?,?,?)', [$vid, $v['registration_status'], $m['reg'], $remark ?: $m['label'], $uid]);
-        notify((int)$v['user_id'], 'registration', $m['label'], $remark ?: null, '/volunteer/dashboard.php');
+        notify((int)$v['user_id'], 'registration', $m['label'], $remark ?: null, '/volunteer/dashboard.php', true);
         audit($uid, $action, 'volunteer', $vid, ['status' => $v['registration_status']], ['status' => $m['reg'], 'remark' => $remark]);
         $pdo->commit();
         flash('success', $m['label'] . '.');
@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new = $action === 'inactivate' ? 'inactive' : 'active';
         q('UPDATE volunteer SET active_status=?,status_remark=? WHERE volunteer_id=?', [$new, $remark ?: null, $vid]);
         q('INSERT INTO volunteer_status_history (volunteer_id,old_status,new_status,remark,changed_by) VALUES (?,?,?,?,?)', [$vid, $v['active_status'], $new, $remark ?: 'Status changed', $uid]);
-        notify((int)$v['user_id'], 'status', 'Volunteer status: ' . $new, $remark ?: null, '/volunteer/dashboard.php');
+        notify((int)$v['user_id'], 'status', 'Volunteer status: ' . $new, $remark ?: null, '/volunteer/dashboard.php', true);
         audit($uid, $action, 'volunteer', $vid, ['active' => $v['active_status']], ['active' => $new, 'remark' => $remark]);
         flash('success', 'Volunteer set to ' . $new . '.');
     } elseif ($action === 'verify_skill') {
@@ -66,7 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'skill',
                     'Skill ' . ucfirst($st) . ': ' . $skRow['skill_name'],
                     'Your skill "' . $skRow['skill_name'] . '" has been marked as ' . ucfirst($st) . ' by the Extension Office.',
-                    '/volunteer/profile.php'
+                    '/volunteer/profile.php',
+                    true
                 );
             }
             flash('success', 'Skill "' . $skRow['skill_name'] . '" marked as ' . ucfirst($st) . '.');
@@ -87,7 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'training',
                 'Training ' . ucfirst($st) . ': ' . $trTitle,
                 'Your training record "' . $trTitle . '" was marked as ' . ucfirst($st) . ' by the Extension Office.',
-                '/volunteer/profile.php#training-section'
+                '/volunteer/profile.php#training-section',
+                true
             );
         }
         flash('success', 'Training marked as ' . ucfirst($st) . '.');

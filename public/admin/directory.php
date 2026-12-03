@@ -100,7 +100,7 @@ page_header('Volunteer Directory & Skills', 'admin');
 
   .vol-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(335px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
     gap: 1.15rem;
   }
   .vol-profile-card {
